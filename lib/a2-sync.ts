@@ -24,6 +24,8 @@ export type A2Estado = {
   errorAt?: string | null
   motivo?: string | null
   vendedores?: string[]        // vendedores cuyos números maneja A2
+  noEncontrados?: string[]     // nombres que mandó A2 y que no coinciden con ningún vendedor del mes
+  equivalencias?: Record<string, string> // vendedor de la app -> nombre en A2, cuando no son idénticos
 }
 
 export type FilaA2 = {
@@ -56,6 +58,78 @@ export const nombreClave = (s: unknown): string =>
     .toUpperCase()
     .replace(/\s+/g, ' ')
     .trim()
+
+// ----------------------------------------------------------------------------
+// Cruce de nombres A2 <-> app
+// ----------------------------------------------------------------------------
+
+/**
+ * Nombres con que A2 puede traer a un vendedor de la app, cuando no se parecen.
+ * Clave: nombre en la app. Valores: como aparece en A2. Las variantes de
+ * escritura (JOCELYN / JOSSELYN / YOSELIN, con o sin apellido) ya se reconocen solas.
+ */
+export const ALIAS_A2: Record<string, string[]> = {
+  JOSSELYN: ['JOCELYN', 'JOSELYN', 'JOSSELIN', 'JOSELIN', 'YOSSELIN', 'YOSELIN', 'YOCELIN'],
+}
+
+const palabras = (s: unknown): string[] => nombreClave(s).replace(/[^A-Z ]/g, ' ').split(' ').filter(Boolean)
+
+/** Escritura simplificada de una palabra: JOSSELYN, JOCELYN y YOSELIN quedan igual. */
+const sonido = (w: string): string =>
+  w
+    .replace(/CH/g, 'X')
+    .replace(/H/g, '')
+    .replace(/QU/g, 'K')
+    .replace(/C(?=[EI])/g, 'S')
+    .replace(/C/g, 'K')
+    .replace(/Z/g, 'S')
+    .replace(/V/g, 'B')
+    .replace(/LL/g, 'I')
+    .replace(/Y/g, 'I')
+    .replace(/^J(?=[AEIOU])/, 'I')
+    .replace(/(.)\1+/g, '$1')
+
+/** Una lista de palabras es el inicio de la otra ("JOSSELYN" y "JOSSELYN MEJIA"). */
+const esInicio = (a: string[], b: string[]): boolean => {
+  if (!a.length || !b.length) return false
+  const [corta, larga] = a.length <= b.length ? [a, b] : [b, a]
+  return corta.every((w, i) => w === larga[i])
+}
+
+type Criterio = (nombreA2: string, vendedorApp: string) => boolean
+
+const CRITERIOS: Criterio[] = [
+  // 1. Alias escritos a mano
+  (a2, app) => (ALIAS_A2[nombreClave(app)] || []).some(x => nombreClave(x) === nombreClave(a2)),
+  // 2. Mismo nombre con o sin apellido
+  (a2, app) => esInicio(palabras(a2), palabras(app)),
+  // 3. Mismo nombre escrito distinto
+  (a2, app) => esInicio(palabras(a2).map(sonido), palabras(app).map(sonido)),
+]
+
+/**
+ * Empareja cada fila de A2 con un vendedor del mes. Primero los nombres idénticos;
+ * después los parecidos, y solo si hay un único candidato libre (nunca se adivina
+ * entre dos vendedores).
+ */
+export function emparejar<T extends { name?: unknown }>(filas: FilaA2[], sellers: T[]): { pares: Array<{ fila: FilaA2; seller: T }>; noEncontrados: string[] } {
+  const libres = new Set(sellers)
+  const pares: Array<{ fila: FilaA2; seller: T }> = []
+  let pendientesFilas: FilaA2[] = []
+  for (const f of filas) {
+    const s = sellers.find(x => libres.has(x) && nombreClave(x?.name) === nombreClave(f.vendedor))
+    if (s) { pares.push({ fila: f, seller: s }); libres.delete(s) } else pendientesFilas.push(f)
+  }
+  for (const criterio of CRITERIOS) {
+    const quedan: FilaA2[] = []
+    for (const f of pendientesFilas) {
+      const candidatos = [...libres].filter(x => criterio(f.vendedor, String(x?.name ?? '')))
+      if (candidatos.length === 1) { pares.push({ fila: f, seller: candidatos[0] }); libres.delete(candidatos[0]) } else quedan.push(f)
+    }
+    pendientesFilas = quedan
+  }
+  return { pares, noEncontrados: pendientesFilas.map(f => String(f.vendedor ?? '')) }
+}
 
 const tiempo = (iso: unknown): number => {
   const t = new Date(String(iso ?? '')).getTime()
@@ -153,10 +227,10 @@ export function aplicarEnvio(historyOriginal: Record<string, any>, envio: EnvioA
     }
     const sellers: any[] = Array.isArray(m.sellers) ? m.sellers : []
     const actualizados: string[] = []
-    const noEncontrados: string[] = []
-    for (const f of filas || []) {
-      const s = sellers.find(x => nombreClave(x?.name) === nombreClave(f.vendedor))
-      if (!s) { noEncontrados.push(f.vendedor); continue }
+    const equivalencias: Record<string, string> = {}
+    const { pares, noEncontrados } = emparejar(filas || [], sellers)
+    for (const { fila: f, seller: s } of pares) {
+      if (nombreClave(s.name) !== nombreClave(f.vendedor)) equivalencias[nombreClave(s.name)] = nombreClave(f.vendedor)
       s.metrics = s.metrics || {}
       const valores: Record<(typeof METRICAS_A2)[number], number> = {
         sales: entero(f.sales),
@@ -182,6 +256,8 @@ export function aplicarEnvio(historyOriginal: Record<string, any>, envio: EnvioA
       error: null,
       errorAt: null,
       vendedores: actualizados,
+      noEncontrados,
+      equivalencias,
     }
     resumen.push({ mes, estado: 'actualizado', vendedores: actualizados, noEncontrados })
   }

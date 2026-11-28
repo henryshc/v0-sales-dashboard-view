@@ -1292,6 +1292,18 @@ const handleDeleteSeller = (id: number) => {
   const dateTitle = currentDate.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
   const editedDaysCount = Array.isArray(currentMonthData.modifiedDays) ? currentMonthData.modifiedDays.length : 0;
   const editedToday = Array.isArray(currentMonthData.modifiedDays) ? currentMonthData.modifiedDays.includes(toISODateInTZ()) : false;
+  // Vendedores activos del mes a los que A2 no les mando numeros en la ultima sincronizacion.
+  const a2Mes = currentMonthData.a2;
+  const sinDatosA2 = a2Mes?.syncedAt
+    ? currentMonthData.sellers
+        .filter(s => s.status !== 'inactive' && !(a2Mes.vendedores || []).includes(String(s.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim()))
+        .map(s => s.name)
+    : [];
+  const avisoA2 = [
+    sinDatosA2.length ? `A2 no envio datos de: ${sinDatosA2.join(', ')}. Sus numeros se capturan a mano.` : '',
+    a2Mes?.noEncontrados?.length ? `A2 envio nombres que no estan en la app: ${a2Mes.noEncontrados.join(', ')}.` : '',
+    a2Mes?.equivalencias && Object.keys(a2Mes.equivalencias).length ? `Emparejados: ${Object.entries(a2Mes.equivalencias).map(([app, a2]) => `${app} = ${a2}`).join(', ')}.` : '',
+  ].filter(Boolean).join(' ');
   const teamRoster = useMemo(() => getTeamRoster(monthKey), [monthKey]);
   // Combine default VACATIONS with any saved in currentMonthData
   const monthVacations = useMemo(() => {
@@ -1459,6 +1471,14 @@ const handleDeleteSeller = (id: number) => {
                   <RefreshCw className={`w-3 h-3 ${a2Esperando ? 'animate-spin' : ''}`} />
                   {a2Esperando ? 'Leyendo A2' : `A2 · ${haceA2(currentMonthData.a2?.syncedAt)}`}
                 </button>
+              )}
+              {!currentMonthData.isClosed && sinDatosA2.length > 0 && (
+                <span
+                  title={avisoA2}
+                  className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-600 border border-amber-200"
+                >
+                  <AlertTriangle className="w-3 h-3" /><span className="hidden sm:inline">Sin A2: {sinDatosA2.join(', ')}</span><span className="sm:hidden">{sinDatosA2.length}</span>
+                </span>
               )}
             </div>
           </div>
