@@ -6,7 +6,8 @@
 //
 // Campos que vienen de A2 (lo LOGRADO, nunca las metas):
 //   metrics.sales / credits / accessories / chips / epin .achieved,
-//   celulares, creditBreakdown { ola, krediya, oi } y utility (utilidad %, con
+//   celulares, celularesCredito (elegibles a credito), creditBreakdown { ola, krediya, oi }
+//   y utility (utilidad %, con
 //   utilitySource = 'a2' para que la tarjeta la muestre como dato de A2).
 // El estado de la sincronización vive en cada mes, en `a2`.
 // ============================================================================
@@ -33,6 +34,7 @@ export type FilaA2 = {
   vendedor: string
   sales: number
   celulares: number
+  celularesCredito?: number // celulares elegibles a credito (para la tasa de conversion)
   credits: number
   creditBreakdown: Record<string, number>
   accessories: number
@@ -275,6 +277,7 @@ export function aplicarEnvio(historyOriginal: Record<string, any>, envio: EnvioA
         s.metrics[k] = { target: 0, ...(s.metrics[k] || {}), achieved: valores[k] }
       }
       s.celulares = entero(f.celulares)
+      if (f.celularesCredito !== undefined && f.celularesCredito !== null) s.celularesCredito = entero(f.celularesCredito)
       const desglose: Record<string, number> = {}
       for (const [fin, n] of Object.entries(f.creditBreakdown || {})) desglose[fin] = entero(n)
       s.creditBreakdown = { ola: 0, krediya: 0, oi: 0, ...(s.creditBreakdown || {}), ...desglose }
@@ -331,6 +334,7 @@ export function protegerCamposA2(historyCliente: Record<string, any>, historyNub
         s.metrics[k] = { target: 0, ...(s.metrics[k] || {}), achieved }
       }
       if (ns.celulares !== undefined) s.celulares = ns.celulares
+      if (ns.celularesCredito !== undefined) s.celularesCredito = ns.celularesCredito
       if (ns.creditBreakdown) s.creditBreakdown = { ...(s.creditBreakdown || {}), ...ns.creditBreakdown }
       if (ns.utilitySource === 'a2' && ns.utility !== undefined) {
         s.utility = ns.utility
