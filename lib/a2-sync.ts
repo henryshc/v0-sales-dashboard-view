@@ -196,6 +196,29 @@ export function pendientes(history: Record<string, any>): { pending: boolean; re
   return { pending: meses.length > 0, requestedAt, meses: meses.sort(), lastSyncAt }
 }
 
+/** Mes en curso en Honduras (UTC-6), como "2026-11". */
+export function mesActual(ahora = new Date()): string {
+  const hn = new Date(ahora.getTime() - 6 * 3600 * 1000)
+  return `${hn.getUTCFullYear()}-${String(hn.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+/**
+ * Vendedores que la app necesita de A2, por mes (los pedidos y el mes en curso).
+ * Así el programa de A2 sabe a quién buscar: un vendedor nuevo en la app
+ * (por ejemplo JOSSELYN) aparece aquí sin tocar nada más.
+ */
+export function vendedoresPedidos(history: Record<string, any>, meses: string[]): Record<string, string[]> {
+  const salida: Record<string, string[]> = {}
+  for (const mes of new Set(meses)) {
+    const m = history?.[mes]
+    if (!m || m.isClosed) continue
+    salida[mes] = (Array.isArray(m.sellers) ? m.sellers : [])
+      .filter((s: any) => s?.status !== 'inactive' && String(s?.name ?? '').trim())
+      .map((s: any) => nombreClave(s.name))
+  }
+  return salida
+}
+
 // ----------------------------------------------------------------------------
 // Aplicar lo que envía el servidor de A2
 // ----------------------------------------------------------------------------

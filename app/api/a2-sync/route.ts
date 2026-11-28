@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import { aplicarEnvio, escribirNube, leerNube, pendientes, tokenValido, type EnvioA2 } from '@/lib/a2-sync'
+import { aplicarEnvio, escribirNube, leerNube, mesActual, pendientes, tokenValido, vendedoresPedidos, type EnvioA2 } from '@/lib/a2-sync'
 
 // Endpoint del programa que corre en el servidor de A2.
-//  GET  -> ¿alguien presionó "Actualizar"? (y qué meses)
+//  GET  -> ¿alguien presionó "Actualizar"? (qué meses y qué vendedores pide la app)
 //  POST -> recibe lo logrado por vendedor y lo guarda en la nube
 // Ambos requieren el token A2_SYNC_TOKEN (variable de entorno en Vercel).
 
@@ -26,7 +26,10 @@ export async function GET(request: Request) {
   if (rechazo) return rechazo
   try {
     const nube = await leerNube()
-    return NextResponse.json(pendientes(nube.history), { headers: sinCache })
+    const estado = pendientes(nube.history)
+    // Además de qué meses actualizar, se manda a quién: los vendedores activos de cada mes.
+    const vendedores = vendedoresPedidos(nube.history, [...estado.meses, mesActual()])
+    return NextResponse.json({ ...estado, vendedores }, { headers: sinCache })
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 502, headers: sinCache })
   }

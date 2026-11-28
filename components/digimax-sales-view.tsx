@@ -689,11 +689,14 @@ const buildHistoryFromCloud = (cloudData: CloudPayload): HistoryMap => {
         celularesCredito: safeNumber(s.celularesCredito, 0),
         utility: safeNumber(s.utility, 0),
         sellerType: isTigoMoney ? 'tigomoney' : 'piso',
-        leads: isTigoMoney ? (s.leads ? {
+        // Objetivos adicionales (Home/Pospago y, en TigoMoney, Credito): se conservan para
+        // TODOS los vendedores. Antes solo se leian en TigoMoney y las metas de los demas
+        // se perdian en la siguiente recarga (por ejemplo, despues de cada sincronizacion con A2).
+        leads: s.leads ? {
           credito: { achieved: safeNumber(s.leads?.credito?.achieved), target: safeNumber(s.leads?.credito?.target) },
           home: { achieved: safeNumber(s.leads?.home?.achieved), target: safeNumber(s.leads?.home?.target) },
           pospago: { achieved: safeNumber(s.leads?.pospago?.achieved), target: safeNumber(s.leads?.pospago?.target) },
-        } : { credito: { achieved: 0, target: 20 }, home: { achieved: 0, target: 10 }, pospago: { achieved: 0, target: 15 } }) : undefined,
+        } : isTigoMoney ? { credito: { achieved: 0, target: 20 }, home: { achieved: 0, target: 10 }, pospago: { achieved: 0, target: 15 } } : undefined,
         creditBreakdown: {
           ola: safeNumber(s.creditBreakdown?.ola, 0),
           krediya: safeNumber(s.creditBreakdown?.krediya, 0),
@@ -2004,7 +2007,7 @@ const handleDeleteSeller = (id: number) => {
                           type="number"
                           min="0"
                           step="1"
-                          value={sellerConfig.leads?.[lead]?.target ?? 0}
+                          value={(currentMonthData.sellers.find(x => x.id === sellerConfig.id) || sellerConfig).leads?.[lead]?.target ?? 0}
                           onChange={e => handleSellerLeadTargetUpdate(sellerConfig.id, lead, parseInt(e.target.value, 10) || 0)}
                           className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold text-slate-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                           aria-label={`Meta de ${lead}`}
