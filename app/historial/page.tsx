@@ -8,51 +8,17 @@ import {
   ChevronDown, Zap
 } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { calcularNota, kpiPercent } from '@/lib/kpi'
+import { normalizarHistorial } from '@/lib/metas'
 
 const GOOGLE_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbxufMWqOv5-cv_DUe4HThGywEMg1CwoJk7a0TH9zZwt44ViJaC3xOHYyd09BFNUQU7B/exec'
 
-const DEFAULT_WEIGHTS = { sales: 0.45, credits: 0.20, accessories: 0.20, chips: 0.15, epin: 0.0 }
+const getPercent = (achieved: number, target: number) => kpiPercent(achieved, target)
 
-const getPercent = (achieved: number, target: number) => {
-  if (!target || target === 0) return 0
-  return (achieved / target) * 100
-}
-
-const METRIC_KEYS = ['sales', 'credits', 'accessories', 'chips', 'epin'] as const
-
-// Pesos efectivos respetando la configuracion del vendedor y redistribuyendo
-// el peso de metricas sin meta (target=0) entre las metricas activas.
-const getEffectiveWeights = (seller: any) => {
-  const configured = { ...DEFAULT_WEIGHTS, ...(seller.weights || {}) }
-  const total = METRIC_KEYS.reduce((sum, k) => sum + (configured[k] || 0), 0)
-  const base: any = { sales: 0, credits: 0, accessories: 0, chips: 0, epin: 0 }
-  if (total > 0) {
-    METRIC_KEYS.forEach(k => { base[k] = (configured[k] || 0) / total })
-  } else {
-    METRIC_KEYS.forEach(k => { base[k] = 1 / METRIC_KEYS.length })
-  }
-  let dead = 0, alive = 0
-  METRIC_KEYS.forEach(k => {
-    const t = seller.metrics?.[k]?.target ?? 0
-    if (t <= 0) { dead += base[k]; base[k] = 0 } else { alive += base[k] }
-  })
-  if (dead > 0 && alive > 0) {
-    const scale = (alive + dead) / alive
-    METRIC_KEYS.forEach(k => { if (base[k] > 0) base[k] *= scale })
-  }
-  return base
-}
-
-const calculateSellerScore = (seller: any) => {
-  const w = getEffectiveWeights(seller)
-  const pSales = getPercent(seller.metrics?.sales?.achieved || 0, seller.metrics?.sales?.target || 0)
-  const pCredits = getPercent(seller.metrics?.credits?.achieved || 0, seller.metrics?.credits?.target || 0)
-  const pAcc = getPercent(seller.metrics?.accessories?.achieved || 0, seller.metrics?.accessories?.target || 0)
-  const pChips = getPercent(seller.metrics?.chips?.achieved || 0, seller.metrics?.chips?.target || 0)
-  const pEpin = getPercent(seller.metrics?.epin?.achieved || 0, seller.metrics?.epin?.target || 0)
-  return (pSales * (w.sales || 0)) + (pCredits * (w.credits || 0)) + (pAcc * (w.accessories || 0)) + (pChips * (w.chips || 0)) + (pEpin * (w.epin || 0))
-}
+// La nota es la misma del panel (lib/kpi.ts): pesos por vendedor, Home y Pospago incluidos;
+// TigoMoney = promedio de sus leads.
+const calculateSellerScore = (seller: any) => calcularNota(seller)
 
 export default function HistorialPage() {
   const [history, setHistory] = useState<any>({})
@@ -64,7 +30,7 @@ export default function HistorialPage() {
       try {
         const res = await fetch('/api/data', { cache: 'no-store' })
         const data = await res.json()
-        if (data.history) setHistory(data.history)
+        if (data.history) setHistory(normalizarHistorial(data.history))
       } catch (e) {
         console.error('Error cargando historial:', e)
       } finally {

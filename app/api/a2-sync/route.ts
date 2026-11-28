@@ -36,6 +36,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (process.env.VERCEL_ENV === 'preview') {
+    return NextResponse.json({ error: 'Vista de prueba: no recibe datos de A2' }, { status: 403, headers: sinCache })
+  }
   const rechazo = autorizar(request)
   if (rechazo) return rechazo
   let envio: EnvioA2

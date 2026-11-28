@@ -18,7 +18,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { generateAIAnalysis, type AIAnalysis } from '@/app/actions/ai-analysis';
-import { conservarLeads, type A2Estado } from '@/lib/a2-sync';
+import { type A2Estado } from '@/lib/a2-sync';
+import { actualizarEspejo, conservarLeads, normalizarMes } from '@/lib/metas';
+import { calcularNota, desgloseNota, kpiPercent, pesosEfectivos, DEFAULT_WEIGHTS as PESOS_BASE, WEIGHT_KEYS, KPI_LABELS, type WeightKey } from '@/lib/kpi';
 
 // ============================================================================
 // 1. TIPOS
@@ -27,7 +29,8 @@ import { conservarLeads, type A2Estado } from '@/lib/a2-sync';
 type MetricKey = 'sales' | 'credits' | 'accessories' | 'chips' | 'epin';
 type Metric = { achieved: number; target: number };
 type MetricsMap = Record<MetricKey, Metric>;
-type WeightsMap = Record<MetricKey, number>;
+// Pesos de la nota: los 5 KPIs de venta + Home y Pospago (opcionales en datos viejos).
+type WeightsMap = Record<MetricKey, number> & Partial<Record<'home' | 'pospago', number>>;
 
 type SellerStatus = 'active' | 'suspended' | 'inactive';
 type ExitReason = 'renuncia' | 'despido' | 'abandono' | 'contrato_terminado' | null;
@@ -109,7 +112,7 @@ type CloudPayload = { history?: HistoryMap; globalTargets?: Partial<GlobalTarget
 const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxufMWqOv5-cv_DUe4HThGywEMg1CwoJk7a0TH9zZwt44ViJaC3xOHYyd09BFNUQU7B/exec';
 const DATA_VERSION = 'v1.9.4-FEB-DATA-UPDATE';
 
-const DEFAULT_WEIGHTS: WeightsMap = { sales: 0.45, credits: 0.2, accessories: 0.2, chips: 0.15, epin: 0.0 };
+const DEFAULT_WEIGHTS: WeightsMap = { ...PESOS_BASE };
 const DEFAULT_GLOBAL_TARGETS: GlobalTargets = { sales: 1500000, credits: 150, accessories: 560, chips: 400, epin: 0 };
 
 const APP_TZ = 'America/Tegucigalpa';
@@ -351,7 +354,11 @@ const DataService = {
       return { history: {}, globalTargets: null, version: null };
     }
   },
-  async saveData(history: HistoryMap): Promise<{ success: boolean; localBackup: boolean }> {
+  async saveData(historyApp: HistoryMap): Promise<{ success: boolean; localBackup: boolean }> {
+    // Copia de respaldo de las metas Home/Pospago dentro del mes (globalTargets._metasLeads):
+    // sobrevive aunque una version vieja de la app vuelva a guardar los vendedores sin ellas.
+    const history: HistoryMap = {};
+    for (const [k, m] of Object.entries(historyApp)) history[k] = m ? actualizarEspejo({ ...m }) : m;
     // Siempre guardar en localStorage primero (optimistic)
     LocalBackup.save(history);
     
@@ -438,64 +445,16 @@ const MAR_COMMISSIONS: Commissions = { tigo: 0, krediya: 0, ola: 0 };
 // 5. KPI LOGIC
 // ============================================================================
 
-const getKpiPercent = (achieved: number, target: number): number => {
-  if (!target || target <= 0) return 0;
-  const pct = (achieved / target) * 100;
-  return Number.isFinite(pct) ? Math.max(0, pct) : 0;
-};
+const getKpiPercent = (achieved: number, target: number): number => kpiPercent(achieved, target);
 
 /**
- * Compute effective weights for a seller.
- * Uses the seller's CONFIGURED weights (seller.weights) as the source of truth.
- * Any metric with target === 0 has its weight redistributed proportionally
- * among the metrics that DO have a target, so the score always sums to the
- * seller's configured intent and reacts to manual weight changes.
+ * Nota (KPI) del vendedor. La formula vive en lib/kpi.ts y es la misma que usan
+ * el reporte, Equipo, Historial y la IA:
+ *  - suma de (cumplimiento % x peso) de Ventas, Creditos, Accesorios, Chips, EPIN, Home y Pospago;
+ *  - pesos normalizados a 100 %; el peso de un KPI sin meta pasa a los que si tienen meta;
+ *  - TigoMoney: promedio de sus leads (Credito, Home, Pospago).
  */
-const getEffectiveWeights = (seller: Seller): WeightsMap => {
-  const keys: MetricKey[] = ['sales', 'credits', 'accessories', 'chips', 'epin'];
-
-  // Start from the seller's configured weights (fallback to defaults)
-  const configured: WeightsMap = { ...DEFAULT_WEIGHTS, ...(seller.weights || {}) };
-
-  // Normalize configured weights to sum to 1 (in case they don't add up to 100%)
-  const configuredTotal = keys.reduce((sum, k) => sum + (configured[k] || 0), 0);
-  const BASE: WeightsMap = { sales: 0, credits: 0, accessories: 0, chips: 0, epin: 0 };
-  if (configuredTotal > 0) {
-    for (const k of keys) BASE[k] = (configured[k] || 0) / configuredTotal;
-  } else {
-    // No configured weights at all -> even split
-    for (const k of keys) BASE[k] = 1 / keys.length;
-  }
-
-  // Remove weight from metrics with target === 0 and redistribute
-  let deadWeight = 0;
-  let aliveWeight = 0;
-  for (const k of keys) {
-    const t = seller.metrics[k]?.target ?? 0;
-    if (t <= 0) {
-      deadWeight += BASE[k];
-      BASE[k] = 0;
-    } else {
-      aliveWeight += BASE[k];
-    }
-  }
-
-  // Redistribute dead weight proportionally among alive metrics
-  if (deadWeight > 0 && aliveWeight > 0) {
-    const scale = (aliveWeight + deadWeight) / aliveWeight;
-    for (const k of keys) {
-      if (BASE[k] > 0) BASE[k] *= scale;
-    }
-  }
-
-  return BASE;
-};
-
-const EMPTY_LEADS: LeadsMap = {
-  credito: { achieved: 0, target: 0 },
-  home: { achieved: 0, target: 0 },
-  pospago: { achieved: 0, target: 0 },
-};
+const getEffectiveWeights = (seller: Seller): Record<WeightKey, number> => pesosEfectivos(seller);
 
 // Tasa de conversion a credito = creditos hechos / celulares elegibles a credito
 const getCreditConversion = (seller: Seller): { eligible: number; done: number; pct: number } => {
@@ -505,28 +464,7 @@ const getCreditConversion = (seller: Seller): { eligible: number; done: number; 
   return { eligible, done, pct };
 };
 
-// Score del KPI de leads (vendedor transaccional / TigoMoney)
-const calculateLeadsScore = (seller: Seller): number => {
-  const leads = seller.leads || EMPTY_LEADS;
-  const parts: (keyof LeadsMap)[] = ['credito', 'home', 'pospago'];
-  const active = parts.filter(k => (leads[k]?.target || 0) > 0);
-  if (active.length === 0) return 0;
-  const sum = active.reduce((acc, k) => acc + getKpiPercent(leads[k].achieved, leads[k].target), 0);
-  return sum / active.length;
-};
-
-const calculateScore = (seller: Seller): number => {
-  // Vendedor transaccional: su KPI principal son los leads generados.
-  // Las metas de venta son simbolicas y NO penalizan su score.
-  if (seller.sellerType === 'tigomoney') {
-    return calculateLeadsScore(seller);
-  }
-  const w = getEffectiveWeights(seller);
-  return (['sales', 'credits', 'accessories', 'chips', 'epin'] as MetricKey[]).reduce((sum, k) => {
-    const pct = getKpiPercent(seller.metrics[k].achieved, seller.metrics[k].target);
-    return sum + pct * w[k];
-  }, 0);
-};
+const calculateScore = (seller: Seller): number => calcularNota(seller);
 
 const getBestPerformer = (sellers: Seller[], metric: MetricKey): { name: string; pct: number } | null => {
   let best: { name: string; pct: number } | null = null;
@@ -685,7 +623,9 @@ const buildHistoryFromCloud = (cloudData: CloudPayload): HistoryMap => {
     const rawHistory = cloudData.history || {};
     const patchedHistory: HistoryMap = {};
     Object.keys(rawHistory).forEach(key => {
-      const monthObj = rawHistory[key] as MonthData;
+      // normalizarMes: metas Home/Pospago vigentes (las del vendedor o su copia de respaldo
+      // en el mes, la mas reciente) y utilidad marcada como de A2 si el mes dice que A2 lo maneja.
+      const monthObj = normalizarMes(rawHistory[key]) as MonthData;
       const sellers = (monthObj?.sellers || []).map(s => {
         const sname = String(s.name || '').toUpperCase();
         // Auto-deteccion: JAZMIN es rol transaccional (TigoMoney) aunque la nube no lo tenga guardado
@@ -745,6 +685,22 @@ const buildHistoryFromCloud = (cloudData: CloudPayload): HistoryMap => {
     if (!patchedHistory['2026-01']) patchedHistory['2026-01'] = { sellers: JAN_2026_DATA, commissions: JAN_COMMISSIONS, globalTargets: { ...DEFAULT_GLOBAL_TARGETS }, modifiedDays: [], lastModifiedAt: null };
     if (!patchedHistory['2026-02']) patchedHistory['2026-02'] = { sellers: FEB_2026_DATA, commissions: FEB_COMMISSIONS, globalTargets: { ...DEFAULT_GLOBAL_TARGETS }, modifiedDays: [], lastModifiedAt: null };
     return patchedHistory;
+};
+
+// Vista de prueba (preview de Vercel): lee los datos reales pero el servidor no guarda.
+const ES_VISTA_DE_PRUEBA = process.env.NEXT_PUBLIC_VERCEL_ENV === 'preview';
+const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID || '';
+
+// true si en este dominio ya hay publicada una version mas nueva que la de esta pestaña.
+const hayVersionNueva = async (): Promise<boolean> => {
+  if (!BUILD_ID) return false;
+  try {
+    const r = await fetch('/api/version', { cache: 'no-store' });
+    const v = await r.json();
+    return !!v?.build && v.build !== BUILD_ID;
+  } catch {
+    return false;
+  }
 };
 
 const DigimaxSalesView = () => {
@@ -927,6 +883,8 @@ const currentMonthData: MonthData = useMemo(() => {
     const id = setInterval(async () => {
       setRelojA2(Date.now());
       if (isEditingRef.current || a2EsperandoRef.current || syncStatusRef.current !== 'synced') return;
+      // Pestaña con una version vieja de la app: recargar para no guardar con codigo viejo.
+      if (await hayVersionNueva()) { window.location.reload(); return; }
       try {
         const mes = monthKeyRef.current;
         const a2 = await consultarEstadoA2(mes);
@@ -1011,7 +969,7 @@ const currentMonthData: MonthData = useMemo(() => {
     handleSellerChange(sellerId, lead === 'home' ? 'leadHome' : 'leadPospago', String(Math.max(0, target)), true);
   };
 
-  const handleSellerWeightUpdate = (sellerId: number, metric: MetricKey, val: number) => {
+  const handleSellerWeightUpdate = (sellerId: number, metric: WeightKey, val: number) => {
     setHistory(prev => {
       const prevMonth = prev[monthKey] || currentMonthData;
       const s = [...prevMonth.sellers];
@@ -1463,6 +1421,11 @@ const handleDeleteSeller = (id: number) => {
         </DialogContentAny>
       </Dialog>
       {/* HEADER */}
+      {ES_VISTA_DE_PRUEBA && (
+        <div className="sticky top-0 z-50 bg-amber-400 text-amber-950 text-center text-xs font-bold px-3 py-2" role="alert">
+          Vista de prueba: muestra los datos reales pero NO guarda cambios. Usa v0-sales-dashboard-view.vercel.app
+        </div>
+      )}
       {a2Mensaje && (
         <div className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl shadow-lg text-sm font-semibold max-w-[90vw] text-center ${a2Mensaje.error ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'}`} role="status">
           {a2Mensaje.texto}
@@ -1532,7 +1495,7 @@ const handleDeleteSeller = (id: number) => {
 <DialogContentAny className="sm:max-w-md max-h-[90vh] overflow-y-auto">
                 <DialogHeader><DialogTitle className="font-heading text-base">Metas de Tienda - {dateTitle}</DialogTitle></DialogHeader>
                 <div className="grid grid-cols-2 gap-3 py-4">
-                  {(Object.keys(globalTargets) as MetricKey[]).map(k => (
+                  {(Object.keys(DEFAULT_GLOBAL_TARGETS) as MetricKey[]).map(k => (
                     <div key={k}>
                       <label className="text-[11px] font-semibold text-slate-500 uppercase block mb-1.5 tracking-wide">{k}</label>
                       <input type="number" value={globalTargets[k]} onChange={e => handleGlobalTargetChange(k, parseInt(e.target.value) || 0)} className="w-full px-3 py-2.5 border border-slate-200 rounded-lg font-semibold text-slate-800 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition-all" />
@@ -1911,7 +1874,7 @@ const handleDeleteSeller = (id: number) => {
         )}
 
         {currentView === 'compare' && <ComparativeView sellers={currentMonthData.sellers} monthName={dateTitle} />}
-        {currentView === 'ai' && <AIInsightsView sellers={currentMonthData.sellers} globalStats={globalStats} currentDate={currentDate} paceMetrics={paceMetrics} />}
+        {currentView === 'ai' && <AIInsightsView sellers={currentMonthData.sellers} globalStats={globalStats} currentDate={currentDate} paceMetrics={paceMetrics} history={history} monthKey={monthKey} />}
         {currentView === 'history' && <HistoricalView history={history} />}
       </div>
 
@@ -1952,50 +1915,57 @@ const handleDeleteSeller = (id: number) => {
 
       {/* MODALS */}
       {sellerConfig && (() => {
-        const totalWeight = Math.round(Object.values(sellerConfig.weights || {}).reduce((a, b) => a + b, 0) * 100);
+        // Siempre el vendedor como esta ahora en el mes (metas y pesos recien editados).
+        const vivo = currentMonthData.sellers.find(x => x.id === sellerConfig.id) || sellerConfig;
+        const pesos = (k: WeightKey) => Math.max(0, Number(vivo.weights?.[k] ?? DEFAULT_WEIGHTS[k] ?? 0));
+        const totalWeight = Math.round(WEIGHT_KEYS.reduce((a, k) => a + pesos(k), 0) * 100);
         const isValid = totalWeight === 100;
         const isClose = totalWeight >= 95 && totalWeight <= 105;
-        const effectiveWeights = getEffectiveWeights(sellerConfig);
+        const desglose = desgloseNota(vivo);
+        const esTigo = vivo.sellerType === 'tigomoney';
         
-        // Presets de ponderacion
-        const PRESETS = {
-          standard: { name: 'Estandar', weights: { sales: 0.45, credits: 0.20, accessories: 0.20, chips: 0.15, epin: 0.0 } },
-          epinFocus: { name: 'EPIN Focus', weights: { sales: 0.35, credits: 0.15, accessories: 0.15, chips: 0.10, epin: 0.25 } },
-          salesHeavy: { name: 'Ventas Heavy', weights: { sales: 0.60, credits: 0.15, accessories: 0.15, chips: 0.10, epin: 0.0 } },
-          balanced: { name: 'Balanceado', weights: { sales: 0.25, credits: 0.25, accessories: 0.25, chips: 0.25, epin: 0.0 } },
+        // Presets de ponderacion (Home y Pospago en 0 %: se suben a mano si se quieren medir)
+        const PRESETS: Record<string, { name: string; weights: Record<WeightKey, number> }> = {
+          standard: { name: 'Estandar', weights: { sales: 0.45, credits: 0.20, accessories: 0.20, chips: 0.15, epin: 0.0, home: 0, pospago: 0 } },
+          epinFocus: { name: 'EPIN Focus', weights: { sales: 0.35, credits: 0.15, accessories: 0.15, chips: 0.10, epin: 0.25, home: 0, pospago: 0 } },
+          salesHeavy: { name: 'Ventas Heavy', weights: { sales: 0.60, credits: 0.15, accessories: 0.15, chips: 0.10, epin: 0.0, home: 0, pospago: 0 } },
+          balanced: { name: 'Balanceado', weights: { sales: 0.25, credits: 0.25, accessories: 0.25, chips: 0.25, epin: 0.0, home: 0, pospago: 0 } },
         };
         
-        const applyPreset = (preset: keyof typeof PRESETS) => {
+        const applyPreset = (preset: string) => {
           const weights = PRESETS[preset].weights;
-          Object.entries(weights).forEach(([k, v]) => {
-            handleSellerWeightUpdate(sellerConfig.id, k as MetricKey, Math.round(v * 100));
-          });
+          WEIGHT_KEYS.forEach(k => handleSellerWeightUpdate(vivo.id, k, Math.round(weights[k] * 100)));
         };
         
         const autoBalance = () => {
-          const current = sellerConfig.weights || DEFAULT_WEIGHTS;
-          const total = Object.values(current).reduce((a, b) => a + b, 0);
+          const total = WEIGHT_KEYS.reduce((a, k) => a + pesos(k), 0);
           if (total === 0) return;
-          const scale = 1 / total;
-          Object.entries(current).forEach(([k, v]) => {
-            handleSellerWeightUpdate(sellerConfig.id, k as MetricKey, Math.round(v * scale * 100));
-          });
+          WEIGHT_KEYS.forEach(k => handleSellerWeightUpdate(vivo.id, k, Math.round((pesos(k) / total) * 100)));
         };
         
         return (
           <Dialog open={!!sellerConfig} onOpenChange={() => setSellerConfig(null)}>
-            <DialogContentAny className="sm:max-w-md">
+            <DialogContentAny className="sm:max-w-md max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 uppercase tracking-widest text-slate-800 font-heading">
-                  <Scale className="w-5 h-5 text-indigo-600" /> KPIs: {sellerConfig.name}
+                  <Scale className="w-5 h-5 text-indigo-600" /> KPIs: {vivo.name}
                 </DialogTitle>
               </DialogHeader>
               <div className="space-y-5 py-4">
+                {/* Nota en vivo */}
+                <div className="flex items-center justify-between rounded-lg bg-slate-900 px-4 py-3 text-white">
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-slate-300">Nota final</span>
+                  <span className="text-2xl font-black font-heading" aria-label="Nota final">{desglose.nota.toFixed(1)}%</span>
+                </div>
+                {esTigo && (
+                  <p className="text-[11px] text-slate-500 -mt-2">Vendedor TigoMoney: su nota es el promedio de sus leads (Credito, Home y Pospago); estos pesos no la cambian.</p>
+                )}
+
                 {/* Semaforo de validacion */}
                 <div className={`flex items-center gap-3 p-3 rounded-lg border ${isValid ? 'bg-emerald-50 border-emerald-200' : isClose ? 'bg-amber-50 border-amber-200' : 'bg-red-50 border-red-200'}`}>
                   <div className={`w-4 h-4 rounded-full shrink-0 ${isValid ? 'bg-emerald-500' : isClose ? 'bg-amber-400' : 'bg-red-500'}`} />
                   <span className={`text-xs font-bold ${isValid ? 'text-emerald-700' : isClose ? 'text-amber-700' : 'text-red-700'}`}>
-                    {isValid ? 'Pesos correctos (100%)' : isClose ? `Casi listo (${totalWeight}%) - ajusta para llegar a 100%` : `Pesos invalidos (${totalWeight}%) - debe sumar 100%`}
+                    {isValid ? 'Pesos correctos (100%)' : isClose ? `Casi listo (${totalWeight}%) - ajusta para llegar a 100%` : `Pesos suman ${totalWeight}% - la nota los reparte en proporcion; usa Auto-Balance para dejarlos en 100%`}
                   </span>
                 </div>
                 
@@ -2003,7 +1973,7 @@ const handleDeleteSeller = (id: number) => {
                 <div className="flex flex-wrap gap-2">
                   <span className="text-[10px] font-bold uppercase text-slate-400 w-full">Presets:</span>
                   {Object.entries(PRESETS).map(([key, preset]) => (
-                    <button key={key} onClick={() => applyPreset(key as keyof typeof PRESETS)} className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 hover:bg-indigo-100 hover:text-indigo-600 transition-colors">
+                    <button key={key} onClick={() => applyPreset(key)} className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 hover:bg-indigo-100 hover:text-indigo-600 transition-colors">
                       {preset.name}
                     </button>
                   ))}
@@ -2023,8 +1993,8 @@ const handleDeleteSeller = (id: number) => {
                           type="number"
                           min="0"
                           step="1"
-                          value={(currentMonthData.sellers.find(x => x.id === sellerConfig.id) || sellerConfig).leads?.[lead]?.target ?? 0}
-                          onChange={e => handleSellerLeadTargetUpdate(sellerConfig.id, lead, parseInt(e.target.value, 10) || 0)}
+                          value={vivo.leads?.[lead]?.target ?? 0}
+                          onChange={e => handleSellerLeadTargetUpdate(vivo.id, lead, parseInt(e.target.value, 10) || 0)}
                           className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold text-slate-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                           aria-label={`Meta de ${lead}`}
                         />
@@ -2033,28 +2003,36 @@ const handleDeleteSeller = (id: number) => {
                   </div>
                 </div>
 
-                {/* Sliders */}
-                {(['sales', 'credits', 'accessories', 'chips', 'epin'] as MetricKey[]).map(k => {
-                  const val = Math.round((sellerConfig.weights?.[k] ?? 0) * 100);
-                  const effectiveVal = Math.round(effectiveWeights[k] * 100);
-                  const hasTarget = (sellerConfig.metrics[k]?.target ?? 0) > 0;
-                  const labelMap: Record<MetricKey, string> = { sales: 'Ventas', credits: 'Creditos', accessories: 'Accesorios', chips: 'Chips', epin: 'EPIN' };
-                  return (
-                    <div key={k} className={`${!hasTarget && k === 'epin' ? 'opacity-50' : ''}`}>
-                      <div className="flex justify-between text-xs font-bold uppercase text-slate-500 mb-1">
-                        <span className="flex items-center gap-1.5">
-                          {labelMap[k]}
-                          {!hasTarget && <span className="text-[9px] font-normal text-slate-400">(sin meta)</span>}
-                        </span>
-                        <span className="flex items-center gap-2">
-                          <span className="text-slate-900">{val}%</span>
-                          {val !== effectiveVal && <span className="text-indigo-500 text-[10px]">efectivo: {effectiveVal}%</span>}
-                        </span>
+                {/* Sliders: un peso por KPI (Home y Pospago incluidos) */}
+                <div className="border-t border-slate-100 pt-4 space-y-4">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Peso de cada KPI en la nota</p>
+                  {desglose.filas.map(f => {
+                    const val = Math.round(pesos(f.key) * 100);
+                    const effectiveVal = Math.round(f.pesoEfectivo);
+                    return (
+                      <div key={f.key} className={f.aviso === 'sin_meta' || (f.target <= 0 && val === 0) ? 'opacity-60' : ''}>
+                        <div className="flex justify-between text-xs font-bold uppercase text-slate-500 mb-1">
+                          <span className="flex items-center gap-1.5">
+                            {KPI_LABELS[f.key]}
+                            {f.target <= 0 && <span className="text-[9px] font-normal normal-case text-slate-400">(sin meta)</span>}
+                          </span>
+                          <span className="flex items-center gap-2">
+                            <span className="text-slate-900">{val}%</span>
+                            {val !== effectiveVal && <span className="text-indigo-500 text-[10px] normal-case">cuenta: {effectiveVal}%</span>}
+                          </span>
+                        </div>
+                        <input type="range" min="0" max="100" step="5" value={val} onChange={e => handleSellerWeightUpdate(vivo.id, f.key, parseInt(e.target.value))} className="w-full accent-indigo-600 cursor-pointer" aria-label={`Peso de ${KPI_LABELS[f.key]}`} />
+                        <div className="flex justify-between text-[10px] text-slate-400 mt-0.5">
+                          <span>{f.target > 0 ? `${f.achieved.toLocaleString('es-HN')} de ${f.target.toLocaleString('es-HN')} · ${f.cumplimiento.toFixed(0)}%` : 'Sin meta: su peso pasa a los demas KPIs'}</span>
+                          <span className="font-bold text-slate-600">{f.pesoEfectivo > 0 ? `+${f.puntos.toFixed(1)} pts` : ''}</span>
+                        </div>
+                        {f.aviso === 'sin_peso' && !esTigo && (
+                          <p className="text-[10px] text-amber-600 mt-0.5">Tiene meta pero peso 0 %: no cambia la nota.</p>
+                        )}
                       </div>
-                      <input type="range" min="0" max="100" step="5" value={val} onChange={e => handleSellerWeightUpdate(sellerConfig.id, k, parseInt(e.target.value))} className="w-full accent-indigo-600 cursor-pointer" />
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
                 
                 {/* Total con semaforo */}
                 <div className="pt-3 border-t border-slate-100 flex justify-between items-center">
@@ -2438,8 +2416,9 @@ const GlobalRow = ({ label, val, goal, isMoney }: { label: string; val: number; 
 // AI INSIGHTS VIEW
 // ============================================================================
 
-const AIInsightsView = ({ sellers, globalStats, currentDate, paceMetrics }: { sellers: Seller[]; globalStats: any; currentDate: Date; paceMetrics: any }) => {
+const AIInsightsView = ({ sellers, globalStats, currentDate, paceMetrics, history, monthKey }: { sellers: Seller[]; globalStats: any; currentDate: Date; paceMetrics: any; history: HistoryMap; monthKey: string }) => {
   const [simDailySales, setSimDailySales] = useState<number>(paceMetrics.dailyAvg || 0);
+  const [escenario, setEscenario] = useState('');
   const [showSimulator, setShowSimulator] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState<AIAnalysis | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
@@ -2450,17 +2429,35 @@ const AIInsightsView = ({ sellers, globalStats, currentDate, paceMetrics }: { se
   const lowSeller = sorted[sorted.length - 1];
   const salesProgress = globalStats.sales.target > 0 ? (globalStats.sales.achieved / globalStats.sales.target) * 100 : 0;
 
+  // Ultimos 3 meses del vendedor (misma nota que el panel) para que la IA vea la tendencia.
+  const mesesAnteriores = (nombre: string) => Object.keys(history)
+    .filter(k => k < monthKey)
+    .sort()
+    .slice(-3)
+    .map(k => {
+      const s = history[k]?.sellers?.find(x => String(x.name).toUpperCase() === String(nombre).toUpperCase());
+      return s ? { mes: k, nota: calculateScore(s), ventas: s.metrics?.sales?.achieved || 0, utilidad: s.utility || 0 } : null;
+    })
+    .filter((x): x is { mes: string; nota: number; ventas: number; utilidad: number } => !!x);
+
   const runAIAnalysis = async () => {
     setAiLoading(true);
     setAiError(null);
     try {
       const res = await generateAIAnalysis({
         monthName: currentDate.toLocaleDateString('es-HN', { month: 'long', year: 'numeric' }),
+        escenario: escenario.trim() || undefined,
         sellers: sorted.filter(s => isSellerActive(s)).map(s => ({
           name: s.name,
           score: s.score,
           sellerType: s.sellerType,
           celulares: s.celulares || 0,
+          celularesCredito: s.celularesCredito || 0,
+          utility: s.utility || 0,
+          utilitySource: s.utilitySource || null,
+          leads: s.leads ? { home: s.leads.home, pospago: s.leads.pospago, credito: s.leads.credito } : undefined,
+          pesos: Object.fromEntries(Object.entries(getEffectiveWeights(s)).map(([k, v]) => [k, v * 100])),
+          historial: mesesAnteriores(s.name),
           metrics: {
             sales: { achieved: s.metrics.sales.achieved || 0, target: s.metrics.sales.target || 0 },
             credits: { achieved: s.metrics.credits.achieved || 0, target: s.metrics.credits.target || 0 },
@@ -2642,6 +2639,18 @@ const AIInsightsView = ({ sellers, globalStats, currentDate, paceMetrics }: { se
             </button>
           </div>
 
+          <label className="block mb-4">
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Escenario o pregunta (opcional)</span>
+            <textarea
+              value={escenario}
+              onChange={e => setEscenario(e.target.value.slice(0, 1200))}
+              rows={3}
+              placeholder="Ej.: Si Nicole cierra 8 créditos más esta semana, ¿cuánto sube su nota? ¿Qué pasa con la meta de tienda si bajamos el ritmo 10 %?"
+              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-700 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 resize-y"
+              aria-label="Escenario o pregunta para la IA"
+            />
+          </label>
+
           {aiError && (
             <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
               No se pudo generar el analisis: {aiError}
@@ -2663,6 +2672,12 @@ const AIInsightsView = ({ sellers, globalStats, currentDate, paceMetrics }: { se
 
           {aiAnalysis && !aiLoading && (
             <div className="space-y-4 animate-in fade-in duration-500">
+              {aiAnalysis.respuestaEscenario?.trim() && (
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-amber-600 mb-1.5">Respuesta al escenario</p>
+                  <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">{aiAnalysis.respuestaEscenario}</p>
+                </div>
+              )}
               <div className="p-4 rounded-xl bg-indigo-50/60 border border-indigo-100">
                 <p className="text-[10px] font-black uppercase tracking-wider text-indigo-500 mb-1.5">Resumen Ejecutivo</p>
                 <p className="text-xs text-slate-700 leading-relaxed">{aiAnalysis.resumen}</p>

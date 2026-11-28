@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { GOOGLE_SCRIPT_URL, conservarLeads, leerNube, protegerCamposA2 } from '@/lib/a2-sync'
+import { GOOGLE_SCRIPT_URL, leerNube, protegerCamposA2 } from '@/lib/a2-sync'
+import { conservarLeads } from '@/lib/metas'
 
 // Proxy server-side hacia Google Apps Script para evitar bloqueos de CORS
 // que ocurren al hacer fetch directo desde el navegador en produccion.
@@ -28,6 +29,11 @@ export async function GET() {
 
 // POST: guardar datos en la nube
 export async function POST(request: Request) {
+  // Las vistas de prueba (preview) leen los datos reales pero no los guardan:
+  // asi un enlace de prueba viejo abierto en algun equipo no puede pisar la nube.
+  if (process.env.VERCEL_ENV === 'preview') {
+    return NextResponse.json({ success: false, error: 'Vista de prueba: los cambios no se guardan' }, { status: 403 })
+  }
   try {
     let body = await request.text()
     // Protege los numeros que vienen de A2: si este navegador tiene una copia mas vieja

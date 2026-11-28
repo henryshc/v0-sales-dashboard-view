@@ -8,48 +8,16 @@ import {
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { calcularNota } from '@/lib/kpi'
+import { normalizarHistorial } from '@/lib/metas'
+import { mesPorDefecto } from '@/lib/mes'
 
 const GOOGLE_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbxufMWqOv5-cv_DUe4HThGywEMg1CwoJk7a0TH9zZwt44ViJaC3xOHYyd09BFNUQU7B/exec'
 
-const DEFAULT_WEIGHTS = { sales: 0.45, credits: 0.2, accessories: 0.2, chips: 0.15, epin: 0.0 }
-
-const METRIC_KEYS = ['sales', 'credits', 'accessories', 'chips', 'epin'] as const
-
-// Calcula los pesos efectivos respetando la configuracion del vendedor.
-// Redistribuye el peso de metricas sin meta (target=0) entre las metricas activas.
-const getEffectiveWeights = (s: any) => {
-  const configured = { ...DEFAULT_WEIGHTS, ...(s.weights || {}) }
-  const total = METRIC_KEYS.reduce((sum, k) => sum + (configured[k] || 0), 0)
-  const base: any = { sales: 0, credits: 0, accessories: 0, chips: 0, epin: 0 }
-  if (total > 0) {
-    METRIC_KEYS.forEach(k => { base[k] = (configured[k] || 0) / total })
-  } else {
-    METRIC_KEYS.forEach(k => { base[k] = 1 / METRIC_KEYS.length })
-  }
-  let dead = 0, alive = 0
-  METRIC_KEYS.forEach(k => {
-    const t = s.metrics?.[k]?.target ?? 0
-    if (t <= 0) { dead += base[k]; base[k] = 0 } else { alive += base[k] }
-  })
-  if (dead > 0 && alive > 0) {
-    const scale = (alive + dead) / alive
-    METRIC_KEYS.forEach(k => { if (base[k] > 0) base[k] *= scale })
-  }
-  return base
-}
-
-const calcScore = (s: any) => {
-  const w = getEffectiveWeights(s)
-  const p = (a: number, t: number) => (t > 0 ? (a / t) * 100 : 0)
-  return (
-    p(s.metrics?.sales?.achieved || 0, s.metrics?.sales?.target || 0) * (w.sales || 0) +
-    p(s.metrics?.credits?.achieved || 0, s.metrics?.credits?.target || 0) * (w.credits || 0) +
-    p(s.metrics?.accessories?.achieved || 0, s.metrics?.accessories?.target || 0) * (w.accessories || 0) +
-    p(s.metrics?.chips?.achieved || 0, s.metrics?.chips?.target || 0) * (w.chips || 0) +
-    p(s.metrics?.epin?.achieved || 0, s.metrics?.epin?.target || 0) * (w.epin || 0)
-  )
-}
+// La nota es la misma del panel (lib/kpi.ts): pesos por vendedor, Home y Pospago incluidos;
+// TigoMoney = promedio de sus leads (antes aqui se ignoraba y su nota salia distinta).
+const calcScore = (s: any) => calcularNota(s)
 
 const pct = (a: number, t: number) => (t > 0 ? (a / t) * 100 : 0)
 
@@ -74,9 +42,9 @@ export default function VendedoresPage() {
         const res = await fetch('/api/data', { cache: 'no-store' })
         const data = await res.json()
         if (data.history) {
-          setHistory(data.history)
-          const months = Object.keys(data.history).sort()
-          if (months.length > 0) setSelectedMonth(months[months.length - 1])
+          const historial = normalizarHistorial(data.history)
+          setHistory(historial)
+          setSelectedMonth(mesPorDefecto(historial))
         }
       } catch (e) {
         console.error('Error cargando datos:', e)
@@ -278,7 +246,7 @@ export default function VendedoresPage() {
                     <CollapsibleContent>
                       <div className="border-t border-slate-100 p-3 md:p-4 space-y-4">
                         {/* Metricas detalladas */}
-                        <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+                        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                           {[
                             { label: 'Ventas', achieved: s.metrics?.sales?.achieved || 0, target: s.metrics?.sales?.target || 0, icon: <DollarSign className="w-3 h-3" />, fmt: (v: number) => `L.${(v / 1000).toFixed(0)}k` },
                             { label: 'Creditos', achieved: s.metrics?.credits?.achieved || 0, target: s.metrics?.credits?.target || 0, icon: <CreditCard className="w-3 h-3" />, fmt: (v: number) => String(v), extra: s.creditBreakdown ? `OLA:${s.creditBreakdown.ola || 0} KRE:${s.creditBreakdown.krediya || 0} OI:${s.creditBreakdown.oi || 0}` : undefined },
@@ -286,6 +254,9 @@ export default function VendedoresPage() {
                             { label: 'Chips', achieved: s.metrics?.chips?.achieved || 0, target: s.metrics?.chips?.target || 0, icon: <Wifi className="w-3 h-3" />, fmt: (v: number) => String(v) },
                             { label: 'EPIN', achieved: s.metrics?.epin?.achieved || 0, target: s.metrics?.epin?.target || 0, icon: <Zap className="w-3 h-3" />, fmt: (v: number) => `L.${(v / 1000).toFixed(0)}k` },
                             { label: 'Celulares', achieved: s.celulares || 0, target: 0, icon: <Smartphone className="w-3 h-3" />, fmt: (v: number) => String(v), extra: s.celularesCredito ? `${s.celularesCredito} a credito` : undefined },
+                            { label: 'Home', achieved: s.leads?.home?.achieved || 0, target: s.leads?.home?.target || 0, icon: <Award className="w-3 h-3" />, fmt: (v: number) => String(v) },
+                            { label: 'Pospago', achieved: s.leads?.pospago?.achieved || 0, target: s.leads?.pospago?.target || 0, icon: <Award className="w-3 h-3" />, fmt: (v: number) => String(v) },
+                            { label: 'Utilidad', achieved: Number(s.utility) || 0, target: 0, icon: <TrendingUp className="w-3 h-3" />, fmt: (v: number) => (v > 0 ? `${v.toFixed(1)}%` : '—'), extra: s.utilitySource === 'a2' ? 'Dato de A2' : undefined },
                           ].map(m => (
                             <div key={m.label} className="bg-slate-50 rounded-lg p-2.5">
                               <div className="flex items-center gap-1 text-slate-400 mb-1">

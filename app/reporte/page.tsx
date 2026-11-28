@@ -6,35 +6,16 @@ import {
   ArrowLeft, Printer, DollarSign, CreditCard, Package, Wifi, Zap,
   Smartphone, Trophy, Target, Calendar
 } from 'lucide-react'
+import { calcularNota, desgloseNota, kpiPercent } from '@/lib/kpi'
+import { normalizarHistorial } from '@/lib/metas'
+import { mesPorDefecto } from '@/lib/mes'
 
 const GOOGLE_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbxufMWqOv5-cv_DUe4HThGywEMg1CwoJk7a0TH9zZwt44ViJaC3xOHYyd09BFNUQU7B/exec'
 
-const DEFAULT_WEIGHTS = { sales: 0.45, credits: 0.2, accessories: 0.2, chips: 0.15, epin: 0.0 }
 const METRIC_KEYS = ['sales', 'credits', 'accessories', 'chips', 'epin'] as const
 
-const getPercent = (a: number, t: number) => (t > 0 ? (a / t) * 100 : 0)
-
-const getEffectiveWeights = (s: any) => {
-  const configured = { ...DEFAULT_WEIGHTS, ...(s.weights || {}) }
-  const total = METRIC_KEYS.reduce((sum, k) => sum + (configured[k] || 0), 0)
-  const base: any = { sales: 0, credits: 0, accessories: 0, chips: 0, epin: 0 }
-  if (total > 0) {
-    METRIC_KEYS.forEach(k => { base[k] = (configured[k] || 0) / total })
-  } else {
-    METRIC_KEYS.forEach(k => { base[k] = 1 / METRIC_KEYS.length })
-  }
-  let dead = 0, alive = 0
-  METRIC_KEYS.forEach(k => {
-    const t = s.metrics?.[k]?.target ?? 0
-    if (t <= 0) { dead += base[k]; base[k] = 0 } else { alive += base[k] }
-  })
-  if (dead > 0 && alive > 0) {
-    const scale = (alive + dead) / alive
-    METRIC_KEYS.forEach(k => { if (base[k] > 0) base[k] *= scale })
-  }
-  return base
-}
+const getPercent = (a: number, t: number) => kpiPercent(a, t)
 
 const LEAD_DEFS = [
   { key: 'credito', label: 'Interes en Credito' },
@@ -42,27 +23,8 @@ const LEAD_DEFS = [
   { key: 'pospago', label: 'Interes en Pospago' },
 ] as const
 
-const calcLeadsScore = (s: any) => {
-  const leads = s.leads
-  if (!leads) return 0
-  const active = LEAD_DEFS.filter(d => (leads[d.key]?.target || 0) > 0)
-  if (active.length === 0) return 0
-  const sum = active.reduce((acc, d) => acc + getPercent(leads[d.key].achieved || 0, leads[d.key].target || 0), 0)
-  return sum / active.length
-}
-
-const calcScore = (s: any) => {
-  // Vendedor transaccional: KPI son los leads, las metas de venta son simbolicas.
-  if (s.sellerType === 'tigomoney') return calcLeadsScore(s)
-  const w = getEffectiveWeights(s)
-  return (
-    getPercent(s.metrics?.sales?.achieved || 0, s.metrics?.sales?.target || 0) * (w.sales || 0) +
-    getPercent(s.metrics?.credits?.achieved || 0, s.metrics?.credits?.target || 0) * (w.credits || 0) +
-    getPercent(s.metrics?.accessories?.achieved || 0, s.metrics?.accessories?.target || 0) * (w.accessories || 0) +
-    getPercent(s.metrics?.chips?.achieved || 0, s.metrics?.chips?.target || 0) * (w.chips || 0) +
-    getPercent(s.metrics?.epin?.achieved || 0, s.metrics?.epin?.target || 0) * (w.epin || 0)
-  )
-}
+// La nota es la misma del panel (lib/kpi.ts): pesos por vendedor, Home y Pospago incluidos.
+const calcScore = (s: any) => calcularNota(s)
 
 // Tasa de conversion a credito = creditos hechos / celulares elegibles a credito
 const getConversion = (s: any) => {
@@ -82,6 +44,14 @@ const METRIC_DEFS = [
   { key: 'epin', label: 'EPIN', icon: Zap, money: true },
 ] as const
 
+// Home y Pospago como indicadores (vienen de seller.leads)
+const LEAD_ROW_DEFS = [
+  { key: 'home', label: 'Home', icon: Target, money: false },
+  { key: 'pospago', label: 'Pospago', icon: Target, money: false },
+] as const
+
+const fmtUtil = (s: any) => (Number(s?.utility) > 0 ? `${Number(s.utility).toFixed(1)}%` : '—')
+
 const fmtMoney = (v: number) => `L. ${v.toLocaleString('es-HN')}`
 const fmtNum = (v: number) => v.toLocaleString('es-HN')
 
@@ -97,10 +67,11 @@ export default function ReportePage() {
         const res = await fetch('/api/data', { cache: 'no-store' })
         const data = await res.json()
         if (data.history) {
-          setHistory(data.history)
+          // Metas Home/Pospago vigentes y utilidad de A2, igual que en el panel.
+          const historial = normalizarHistorial(data.history)
+          setHistory(historial)
           setCloudGlobalTargets(data.globalTargets || null)
-          const months = Object.keys(data.history).sort()
-          if (months.length > 0) setSelectedMonth(months[months.length - 1])
+          setSelectedMonth(mesPorDefecto(historial))
         }
       } catch (e) {
         console.error('Error cargando datos:', e)
@@ -128,11 +99,16 @@ export default function ReportePage() {
   const globalTotals = useMemo(() => {
     const t: any = {
       sales: { a: 0, t: 0 }, credits: { a: 0, t: 0 }, accessories: { a: 0, t: 0 },
-      chips: { a: 0, t: 0 }, epin: { a: 0, t: 0 }, phones: 0, score: 0,
+      chips: { a: 0, t: 0 }, epin: { a: 0, t: 0 }, home: { a: 0, t: 0 }, pospago: { a: 0, t: 0 }, phones: 0, score: 0,
     }
     sellers.forEach((s: any) => {
       METRIC_KEYS.forEach(k => {
         t[k].a += s.metrics?.[k]?.achieved || 0
+      })
+      // Home y Pospago del equipo = suma de las metas y logros de cada vendedor
+      ;(['home', 'pospago'] as const).forEach(k => {
+        t[k].a += s.leads?.[k]?.achieved || 0
+        t[k].t += s.leads?.[k]?.target || 0
       })
       t.phones += s.celulares || 0
       t.score += s.score
@@ -258,7 +234,7 @@ function ReportFooter() {
 }
 
 function ExecutiveSummarySheet({ sellers, totals, monthTitle }: { sellers: any[]; totals: any; monthTitle: string }) {
-  const rows = METRIC_DEFS.map(def => ({ ...def, data: totals[def.key], pct: getPercent(totals[def.key]?.a || 0, totals[def.key]?.t || 0) })).filter(x => x.data?.t || x.data?.a).sort((a, b) => b.pct - a.pct)
+  const rows = [...METRIC_DEFS, ...LEAD_ROW_DEFS].map(def => ({ ...def, data: totals[def.key], pct: getPercent(totals[def.key]?.a || 0, totals[def.key]?.t || 0) })).filter(x => x.data?.t || x.data?.a).sort((a, b) => b.pct - a.pct)
   const totalCredits = totals.credits?.a || 0
   const eligible = sellers.reduce((sum, s) => sum + (s.celularesCredito || 0), 0)
   const fmt = (def: any, v: number) => def.money ? fmtMoney(v) : fmtNum(v)
@@ -279,13 +255,16 @@ function ExecutiveSummarySheet({ sellers, totals, monthTitle }: { sellers: any[]
 }
 
 function TeamAnalysisSheet({ sellers, monthTitle }: { sellers: any[]; monthTitle: string }) {
-  const cells = (s: any) => METRIC_KEYS.map(k => getPercent(s.metrics?.[k]?.achieved || 0, s.metrics?.[k]?.target || 0))
+  const cells = (s: any) => [
+    ...METRIC_KEYS.map(k => getPercent(s.metrics?.[k]?.achieved || 0, s.metrics?.[k]?.target || 0)),
+    ...(['home', 'pospago'] as const).map(k => getPercent(s.leads?.[k]?.achieved || 0, s.leads?.[k]?.target || 0)),
+  ]
   return <div className="print-sheet bg-white shadow-xl" style={{ width: '8.5in', minHeight: '11in', padding: '0.62in' }}>
     <SheetHeader title="Desempeño comparativo del equipo" subtitle="Ranking, brechas y señales de intervención" monthTitle={monthTitle} />
-    <table className="w-full border-collapse mb-7"><thead><tr className="bg-slate-900 text-white text-[10px] uppercase"><th className="text-left px-3 py-2"># Vendedor</th><th className="text-right px-3 py-2">Ventas</th><th className="text-right px-3 py-2">Celulares</th><th className="text-right px-3 py-2">Créditos</th><th className="text-right px-3 py-2">KPI</th></tr></thead><tbody>{sellers.map((s, i) => <tr key={s.id} className="border-b border-slate-200"><td className="px-3 py-3 font-bold text-slate-700">{i + 1}. {s.name}</td><td className="px-3 py-3 text-right font-semibold">{fmtMoney(s.metrics?.sales?.achieved || 0)}</td><td className="px-3 py-3 text-right">{s.celulares || 0}</td><td className="px-3 py-3 text-right">{s.metrics?.credits?.achieved || 0}</td><td className="px-3 py-3 text-right font-black" style={{ color: scoreColor(s.score) }}>{s.score.toFixed(1)}%</td></tr>)}</tbody></table>
+    <table className="w-full border-collapse mb-7"><thead><tr className="bg-slate-900 text-white text-[10px] uppercase"><th className="text-left px-3 py-2"># Vendedor</th><th className="text-right px-3 py-2">Ventas</th><th className="text-right px-3 py-2">Celulares</th><th className="text-right px-3 py-2">Créditos</th><th className="text-right px-3 py-2">Utilidad</th><th className="text-right px-3 py-2">KPI</th></tr></thead><tbody>{sellers.map((s, i) => <tr key={s.id} className="border-b border-slate-200"><td className="px-3 py-3 font-bold text-slate-700">{i + 1}. {s.name}</td><td className="px-3 py-3 text-right font-semibold">{fmtMoney(s.metrics?.sales?.achieved || 0)}</td><td className="px-3 py-3 text-right">{s.celulares || 0}</td><td className="px-3 py-3 text-right">{s.metrics?.credits?.achieved || 0}</td><td className="px-3 py-3 text-right font-semibold">{fmtUtil(s)}</td><td className="px-3 py-3 text-right font-black" style={{ color: scoreColor(s.score) }}>{s.score.toFixed(1)}%</td></tr>)}</tbody></table>
     <h3 className="text-xs font-black uppercase tracking-widest text-slate-500 mb-3">Heatmap de cumplimiento</h3>
-    <table className="w-full border-collapse mb-7"><thead><tr className="bg-slate-100 text-[9px] uppercase text-slate-500"><th className="text-left px-2 py-2">Vendedor</th>{METRIC_DEFS.map(d => <th key={d.key} className="text-right px-2 py-2">{d.label}</th>)}<th className="text-right px-2 py-2">KPI</th></tr></thead><tbody>{sellers.map(s => <tr key={s.id} className="border-b border-slate-200"><td className="px-2 py-2 text-xs font-bold">{s.name}</td>{cells(s).map((p, i) => <td key={i} className="px-2 py-2 text-right text-[11px] font-black" style={{ background: `${scoreColor(p)}18`, color: scoreColor(p) }}>{p.toFixed(1)}%</td>)}<td className="px-2 py-2 text-right text-[11px] font-black" style={{ color: scoreColor(s.score) }}>{s.score.toFixed(1)}%</td></tr>)}</tbody></table>
-    <div className="grid grid-cols-3 gap-3"><div className="metric-card border border-slate-200 p-4"><p className="text-[9px] uppercase font-bold text-slate-400">Venta promedio / celular</p><p className="text-xl font-black mt-2">{fmtMoney((sellers.reduce((a, s) => a + (s.metrics?.sales?.achieved || 0), 0) / Math.max(1, sellers.reduce((a, s) => a + (s.celulares || 0), 0))))}</p></div><div className="metric-card border border-slate-200 p-4"><p className="text-[9px] uppercase font-bold text-slate-400">Accesorios / celular</p><p className="text-xl font-black mt-2">{(sellers.reduce((a, s) => a + (s.metrics?.accessories?.achieved || 0), 0) / Math.max(1, sellers.reduce((a, s) => a + (s.celulares || 0), 0))).toFixed(2)}</p></div><div className="metric-card border border-slate-200 p-4"><p className="text-[9px] uppercase font-bold text-slate-400">Metodología KPI</p><p className="text-xs text-slate-500 mt-2 leading-relaxed">La ponderación deberá definirse según la metodología oficial de DIGIMAX.</p></div></div>
+    <table className="w-full border-collapse mb-7"><thead><tr className="bg-slate-100 text-[9px] uppercase text-slate-500"><th className="text-left px-2 py-2">Vendedor</th>{[...METRIC_DEFS, ...LEAD_ROW_DEFS].map(d => <th key={d.key} className="text-right px-2 py-2">{d.label}</th>)}<th className="text-right px-2 py-2">KPI</th></tr></thead><tbody>{sellers.map(s => <tr key={s.id} className="border-b border-slate-200"><td className="px-2 py-2 text-xs font-bold">{s.name}</td>{cells(s).map((p, i) => <td key={i} className="px-2 py-2 text-right text-[11px] font-black" style={{ background: `${scoreColor(p)}18`, color: scoreColor(p) }}>{p.toFixed(1)}%</td>)}<td className="px-2 py-2 text-right text-[11px] font-black" style={{ color: scoreColor(s.score) }}>{s.score.toFixed(1)}%</td></tr>)}</tbody></table>
+    <div className="grid grid-cols-3 gap-3"><div className="metric-card border border-slate-200 p-4"><p className="text-[9px] uppercase font-bold text-slate-400">Venta promedio / celular</p><p className="text-xl font-black mt-2">{fmtMoney((sellers.reduce((a, s) => a + (s.metrics?.sales?.achieved || 0), 0) / Math.max(1, sellers.reduce((a, s) => a + (s.celulares || 0), 0))))}</p></div><div className="metric-card border border-slate-200 p-4"><p className="text-[9px] uppercase font-bold text-slate-400">Accesorios / celular</p><p className="text-xl font-black mt-2">{(sellers.reduce((a, s) => a + (s.metrics?.accessories?.achieved || 0), 0) / Math.max(1, sellers.reduce((a, s) => a + (s.celulares || 0), 0))).toFixed(2)}</p></div><div className="metric-card border border-slate-200 p-4"><p className="text-[9px] uppercase font-bold text-slate-400">Cómo se calcula el KPI</p><p className="text-xs text-slate-500 mt-2 leading-relaxed">Suma de (cumplimiento × peso) de cada indicador, con los pesos de cada vendedor. El peso de un indicador sin meta pasa a los demás. TigoMoney: promedio de sus leads.</p></div></div>
     <ReportFooter />
   </div>
 }
@@ -321,6 +300,13 @@ function SellerSheet({ seller, rank, total, monthTitle }: {
 }) {
   const score = seller.score
   const color = scoreColor(score)
+  const esTigo = seller.sellerType === 'tigomoney'
+  // Peso que de verdad cuenta en la nota (el de un indicador sin meta pasa a los demas)
+  const filas = desgloseNota(seller).filas
+  const pesoDe = (k: string) => {
+    const f = filas.find(x => x.key === k)
+    return f && f.pesoEfectivo > 0 ? `${f.pesoEfectivo.toFixed(0)}%` : '—'
+  }
 
   return (
     <div
@@ -329,7 +315,7 @@ function SellerSheet({ seller, rank, total, monthTitle }: {
     >
       <SheetHeader
         title={seller.name}
-        subtitle={seller.sellerType === 'tigomoney' ? 'Asesor TigoMoney' : 'Asesor de Ventas'}
+        subtitle={`${seller.sellerType === 'tigomoney' ? 'Asesor TigoMoney' : 'Asesor de Ventas'} · Utilidad ${fmtUtil(seller)}${seller.utilitySource === 'a2' ? ' (A2)' : ''}`}
         monthTitle={monthTitle}
       />
 
@@ -371,6 +357,7 @@ function SellerSheet({ seller, rank, total, monthTitle }: {
             <th className="text-right font-bold px-3 py-2.5">Meta</th>
             <th className="text-right font-bold px-3 py-2.5">Resultado</th>
             <th className="text-right font-bold px-3 py-2.5">Cumplimiento</th>
+            {!esTigo && <th className="text-right font-bold px-3 py-2.5">Peso en KPI</th>}
           </tr>
         </thead>
         <tbody>
@@ -398,6 +385,7 @@ function SellerSheet({ seller, rank, total, monthTitle }: {
                     </div>
                   </div>
                 </td>
+                {!esTigo && <td className="px-3 py-3 text-right font-semibold text-slate-500 text-sm">{pesoDe(def.key)}</td>}
               </tr>
             )
           })}
@@ -420,6 +408,7 @@ function SellerSheet({ seller, rank, total, monthTitle }: {
                     </div>
                   </div>
                 </td>
+                {!esTigo && <td className="px-3 py-3 text-right font-semibold text-slate-500 text-sm">{pesoDe(key)}</td>}
               </tr>
             )
           })}
@@ -572,7 +561,7 @@ function GlobalSummarySheet({ sellers, totals, commissions, totalCommissions, mo
           </tr>
         </thead>
         <tbody>
-          {METRIC_DEFS.map(def => {
+          {[...METRIC_DEFS, ...LEAD_ROW_DEFS].map(def => {
             const data = totals[def.key]
             if (!data || (!data.t && !data.a)) return null
             const p = getPercent(data.a, data.t)

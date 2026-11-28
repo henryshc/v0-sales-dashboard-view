@@ -320,7 +320,9 @@ export function protegerCamposA2(historyCliente: Record<string, any>, historyNub
     const a2Nube: A2Estado | undefined = n?.a2
     if (!c || !a2Nube?.syncedAt) continue
     const a2Cliente: A2Estado = c.a2 || {}
-    if (tiempo(a2Cliente.syncedAt) >= tiempo(a2Nube.syncedAt)) continue
+    // Los numeros de A2 solo los escribe el servidor de A2, asi que la nube siempre
+    // tiene la version buena: se aplican aunque el navegador diga estar al dia
+    // (una version vieja de la app borra campos que no conoce, como utilitySource).
     const manejados = new Set((a2Nube.vendedores || []).map(nombreClave))
     const nubePorNombre = new Map<string, any>((n.sellers || []).map((s: any) => [nombreClave(s?.name), s]))
     for (const s of Array.isArray(c.sellers) ? c.sellers : []) {
@@ -336,51 +338,18 @@ export function protegerCamposA2(historyCliente: Record<string, any>, historyNub
       if (ns.celulares !== undefined) s.celulares = ns.celulares
       if (ns.celularesCredito !== undefined) s.celularesCredito = ns.celularesCredito
       if (ns.creditBreakdown) s.creditBreakdown = { ...(s.creditBreakdown || {}), ...ns.creditBreakdown }
-      if (ns.utilitySource === 'a2' && ns.utility !== undefined) {
+      // La utilidad de un vendedor que maneja A2 viene de A2, aunque una copia vieja
+      // de la app haya borrado la marca utilitySource en la nube.
+      if (ns.utility !== undefined && (ns.utilitySource === 'a2' || Number(ns.utility) > 0)) {
         s.utility = ns.utility
         s.utilitySource = 'a2'
       }
     }
-    c.a2 = { ...a2Nube, requestedAt: masReciente(a2Cliente.requestedAt ?? null, a2Nube.requestedAt ?? null) }
-  }
-  return historyCliente
-}
-
-// ----------------------------------------------------------------------------
-// Metas Home / Pospago (leads): nunca se pierden por una copia vieja
-// ----------------------------------------------------------------------------
-
-/**
- * Las metas y logros de Home/Pospago/Crédito (`leads`) se escriben a mano en la app.
- * Cada cambio guarda `leadsUpdatedAt`. Al juntar dos copias del historial, en cada
- * vendedor se queda la versión de `leads` más reciente; si una copia no trae `leads`
- * (por ejemplo, una pestaña abierta con una versión anterior de la app), se conservan
- * los de la otra.
- *
- *   base:  la copia que se va a guardar o mostrar (se modifica y se devuelve).
- *   otra:  la copia con la que se compara.
- */
-export function conservarLeads(base: Record<string, any>, otra: Record<string, any> | null | undefined): { history: Record<string, any>; cambios: number } {
-  let cambios = 0
-  if (!base || typeof base !== 'object' || !otra || typeof otra !== 'object') return { history: base, cambios }
-  for (const [mes, mb] of Object.entries(base)) {
-    const mo = otra[mes]
-    if (!mb || !Array.isArray(mb.sellers) || !mo || !Array.isArray(mo.sellers)) continue
-    for (const s of mb.sellers) {
-      if (!s) continue
-      const o = mo.sellers.find((x: any) => x && x.id === s.id && nombreClave(x.name) === nombreClave(s.name))
-        || mo.sellers.find((x: any) => x && nombreClave(x.name) === nombreClave(s.name))
-      if (!o || !o.leads || typeof o.leads !== 'object') continue
-      const masNueva = tiempo(o.leadsUpdatedAt) > tiempo(s.leadsUpdatedAt)
-      if (!s.leads || masNueva) {
-        if (s.leads && JSON.stringify(s.leads) === JSON.stringify(o.leads) && s.leadsUpdatedAt === o.leadsUpdatedAt) continue
-        s.leads = clonar(o.leads)
-        s.leadsUpdatedAt = o.leadsUpdatedAt ?? s.leadsUpdatedAt ?? null
-        cambios++
-      }
+    if (tiempo(a2Cliente.syncedAt) < tiempo(a2Nube.syncedAt) || !a2Cliente.vendedores) {
+      c.a2 = { ...a2Nube, requestedAt: masReciente(a2Cliente.requestedAt ?? null, a2Nube.requestedAt ?? null) }
     }
   }
-  return { history: base, cambios }
+  return historyCliente
 }
 
 // ----------------------------------------------------------------------------
