@@ -18,7 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { generateAIAnalysis, type AIAnalysis } from '@/app/actions/ai-analysis';
-import type { A2Estado } from '@/lib/a2-sync';
+import { conservarLeads, type A2Estado } from '@/lib/a2-sync';
 
 // ============================================================================
 // 1. TIPOS
@@ -57,8 +57,10 @@ type Seller = {
   sellerType?: SellerType;        // Tipo de vendedor (piso = default, tigomoney = transaccional)
   weights: WeightsMap;
   metrics: MetricsMap;
-  leads?: LeadsMap;               // KPI de leads para vendedor transaccional
-  utility?: number;               // Utilidad generada por el vendedor (entrada manual, en %)
+  leads?: LeadsMap;               // KPI de leads (Home/Pospago para todos; Credito en TigoMoney)
+  leadsUpdatedAt?: string | null; // Ultimo cambio a mano de leads: evita que una copia vieja borre las metas
+  utility?: number;               // Utilidad del vendedor en % (de A2 si utilitySource = 'a2'; si no, a mano)
+  utilitySource?: 'a2' | null;    // 'a2' cuando la utilidad la envia el programa del servidor de A2
   creditBreakdown?: CreditBreakdown; // Desglose de creditos por financiera
   // Estado del vendedor
   status?: SellerStatus;
@@ -328,6 +330,12 @@ const DataService = {
         });
         if (recovered > 0) {
           console.log(`[v0] Recuperados/actualizados ${recovered} mes(es) desde respaldo local`);
+          cloudData._recovered = true;
+        }
+        // Metas Home/Pospago: por vendedor, la version mas reciente entre nube y respaldo local.
+        const metas = conservarLeads(cloudData.history as Record<string, any>, localBackup.history as Record<string, any>);
+        if (metas.cambios > 0) {
+          console.log(`[v0] Metas Home/Pospago recuperadas del respaldo local: ${metas.cambios}`);
           cloudData._recovered = true;
         }
       }
@@ -688,6 +696,8 @@ const buildHistoryFromCloud = (cloudData: CloudPayload): HistoryMap => {
         celulares: safeNumber(s.celulares, 0),
         celularesCredito: safeNumber(s.celularesCredito, 0),
         utility: safeNumber(s.utility, 0),
+        utilitySource: s.utilitySource === 'a2' ? 'a2' : null,
+        leadsUpdatedAt: s.leadsUpdatedAt || null,
         sellerType: isTigoMoney ? 'tigomoney' : 'piso',
         // Objetivos adicionales (Home/Pospago y, en TigoMoney, Credito): se conservan para
         // TODOS los vendedores. Antes solo se leian en TigoMoney y las metas de los demas
@@ -851,7 +861,12 @@ const currentMonthData: MonthData = useMemo(() => {
 
   const recargarDesdeNube = async () => {
     const cloudData = await DataService.loadData();
-    setHistory(buildHistoryFromCloud(cloudData));
+    const nueva = buildHistoryFromCloud(cloudData);
+    // Si en este navegador hay metas Home/Pospago mas recientes que las de la nube
+    // (por ejemplo, la sincronizacion con A2 escribio justo despues), se conservan
+    // y el autosave las vuelve a subir.
+    conservarLeads(nueva, historyRef.current);
+    setHistory(nueva);
   };
 
   const consultarEstadoA2 = async (mes: string): Promise<A2Estado | null> => {
@@ -957,6 +972,7 @@ const currentMonthData: MonthData = useMemo(() => {
     } else if (leadField) {
       const base = updated.leads || { credito: { achieved: 0, target: 0 }, home: { achieved: 0, target: 0 }, pospago: { achieved: 0, target: 0 } };
       updated.leads = { ...base, [leadField]: { ...base[leadField], [isTarget ? 'target' : 'achieved']: parseInt(value) || 0 } };
+      updated.leadsUpdatedAt = new Date().toISOString();
     } else if (metricKey === 'creditOla') {
       updated.creditBreakdown = { ...(updated.creditBreakdown || { ola: 0, krediya: 0, oi: 0 }), ola: parseInt(value) || 0 };
       // Update total credits achieved
@@ -2271,7 +2287,7 @@ const CommissionInput = ({ label, val, onChange }: { label: string; val: number;
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0" onClick={e => e.stopPropagation()}>
-          {isEditing ? (
+          {isEditing && seller.utilitySource !== 'a2' ? (
             <div className="flex flex-col items-end">
               <label className="text-[8px] font-bold uppercase text-emerald-600 tracking-wider mb-0.5">Utilidad %</label>
               <div className="flex items-center gap-0.5">
@@ -2283,10 +2299,14 @@ const CommissionInput = ({ label, val, onChange }: { label: string; val: number;
                 <span className="text-emerald-600 font-bold text-xs">%</span>
               </div>
             </div>
-          ) : (seller.utility || 0) > 0 ? (
-            <div className="flex flex-col items-end">
-              <span className="text-[8px] font-bold uppercase text-slate-400 tracking-wider">Utilidad</span>
-              <span className="text-sm font-black text-emerald-600">{Number(seller.utility).toLocaleString()}%</span>
+          ) : (seller.utilitySource === 'a2' || (seller.utility || 0) !== 0) ? (
+            <div className="flex flex-col items-end" title={seller.utilitySource === 'a2' ? 'Utilidad sin E-PIN, calculada con A2' : 'Utilidad escrita a mano'}>
+              <span className="text-[8px] font-bold uppercase text-slate-400 tracking-wider">
+                Utilidad{seller.utilitySource === 'a2' && <span className="ml-1 text-sky-500">A2</span>}
+              </span>
+              <span className={`text-sm font-black ${(seller.utility || 0) < 0 ? 'text-red-500' : 'text-emerald-600'}`}>
+                {Number(seller.utility || 0).toLocaleString('es-HN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
+              </span>
             </div>
           ) : null}
           <ChevronDown className={`text-slate-300 w-4 h-4 transition-transform duration-300 ${open ? 'rotate-180' : ''}`} onClick={() => setOpen(!open)} />

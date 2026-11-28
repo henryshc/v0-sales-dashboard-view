@@ -6,7 +6,8 @@
 //
 // Campos que vienen de A2 (lo LOGRADO, nunca las metas):
 //   metrics.sales / credits / accessories / chips / epin .achieved,
-//   celulares y creditBreakdown { ola, krediya, oi }.
+//   celulares, creditBreakdown { ola, krediya, oi } y utility (utilidad %, con
+//   utilitySource = 'a2' para que la tarjeta la muestre como dato de A2).
 // El estado de la sincronización vive en cada mes, en `a2`.
 // ============================================================================
 
@@ -37,6 +38,7 @@ export type FilaA2 = {
   accessories: number
   chips: number
   epin: number
+  utility?: number // utilidad % sin E-PIN (venta - costo) / venta, con un decimal
 }
 
 export type EnvioA2 = {
@@ -145,6 +147,13 @@ const masReciente = (a?: string | null, b?: string | null): string | null => {
 const entero = (v: unknown): number => {
   const n = Number(v)
   return Number.isFinite(n) ? Math.round(n) : 0
+}
+
+/** Porcentaje con un decimal, o null si no es un número válido. */
+const porcentaje = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) && Math.abs(n) <= 1000 ? Math.round(n * 10) / 10 : null
 }
 
 const clonar = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
@@ -269,6 +278,11 @@ export function aplicarEnvio(historyOriginal: Record<string, any>, envio: EnvioA
       const desglose: Record<string, number> = {}
       for (const [fin, n] of Object.entries(f.creditBreakdown || {})) desglose[fin] = entero(n)
       s.creditBreakdown = { ola: 0, krediya: 0, oi: 0, ...(s.creditBreakdown || {}), ...desglose }
+      const utilidad = porcentaje(f.utility)
+      if (utilidad !== null) {
+        s.utility = utilidad
+        s.utilitySource = 'a2'
+      }
       actualizados.push(nombreClave(s.name))
     }
     m.a2 = {
@@ -318,10 +332,51 @@ export function protegerCamposA2(historyCliente: Record<string, any>, historyNub
       }
       if (ns.celulares !== undefined) s.celulares = ns.celulares
       if (ns.creditBreakdown) s.creditBreakdown = { ...(s.creditBreakdown || {}), ...ns.creditBreakdown }
+      if (ns.utilitySource === 'a2' && ns.utility !== undefined) {
+        s.utility = ns.utility
+        s.utilitySource = 'a2'
+      }
     }
     c.a2 = { ...a2Nube, requestedAt: masReciente(a2Cliente.requestedAt ?? null, a2Nube.requestedAt ?? null) }
   }
   return historyCliente
+}
+
+// ----------------------------------------------------------------------------
+// Metas Home / Pospago (leads): nunca se pierden por una copia vieja
+// ----------------------------------------------------------------------------
+
+/**
+ * Las metas y logros de Home/Pospago/Crédito (`leads`) se escriben a mano en la app.
+ * Cada cambio guarda `leadsUpdatedAt`. Al juntar dos copias del historial, en cada
+ * vendedor se queda la versión de `leads` más reciente; si una copia no trae `leads`
+ * (por ejemplo, una pestaña abierta con una versión anterior de la app), se conservan
+ * los de la otra.
+ *
+ *   base:  la copia que se va a guardar o mostrar (se modifica y se devuelve).
+ *   otra:  la copia con la que se compara.
+ */
+export function conservarLeads(base: Record<string, any>, otra: Record<string, any> | null | undefined): { history: Record<string, any>; cambios: number } {
+  let cambios = 0
+  if (!base || typeof base !== 'object' || !otra || typeof otra !== 'object') return { history: base, cambios }
+  for (const [mes, mb] of Object.entries(base)) {
+    const mo = otra[mes]
+    if (!mb || !Array.isArray(mb.sellers) || !mo || !Array.isArray(mo.sellers)) continue
+    for (const s of mb.sellers) {
+      if (!s) continue
+      const o = mo.sellers.find((x: any) => x && x.id === s.id && nombreClave(x.name) === nombreClave(s.name))
+        || mo.sellers.find((x: any) => x && nombreClave(x.name) === nombreClave(s.name))
+      if (!o || !o.leads || typeof o.leads !== 'object') continue
+      const masNueva = tiempo(o.leadsUpdatedAt) > tiempo(s.leadsUpdatedAt)
+      if (!s.leads || masNueva) {
+        if (s.leads && JSON.stringify(s.leads) === JSON.stringify(o.leads) && s.leadsUpdatedAt === o.leadsUpdatedAt) continue
+        s.leads = clonar(o.leads)
+        s.leadsUpdatedAt = o.leadsUpdatedAt ?? s.leadsUpdatedAt ?? null
+        cambios++
+      }
+    }
+  }
+  return { history: base, cambios }
 }
 
 // ----------------------------------------------------------------------------

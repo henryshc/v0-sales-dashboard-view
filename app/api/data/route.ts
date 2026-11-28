@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { GOOGLE_SCRIPT_URL, leerNube, protegerCamposA2 } from '@/lib/a2-sync'
+import { GOOGLE_SCRIPT_URL, conservarLeads, leerNube, protegerCamposA2 } from '@/lib/a2-sync'
 
 // Proxy server-side hacia Google Apps Script para evitar bloqueos de CORS
 // que ocurren al hacer fetch directo desde el navegador en produccion.
@@ -32,11 +32,15 @@ export async function POST(request: Request) {
     let body = await request.text()
     // Protege los numeros que vienen de A2: si este navegador tiene una copia mas vieja
     // que la ultima sincronizacion, se conservan los de la nube para esos vendedores.
+    // Tambien protege las metas Home/Pospago: si la nube tiene una version mas reciente
+    // (o este navegador no las trae, por ejemplo una pestana con una version anterior
+    // de la app), se conservan las de la nube.
     try {
       const enviado = JSON.parse(body)
       if (enviado && typeof enviado === 'object' && enviado.history) {
         const nube = await leerNube()
         enviado.history = protegerCamposA2(enviado.history, nube.history)
+        enviado.history = conservarLeads(enviado.history, nube.history).history
         body = JSON.stringify(enviado)
       }
     } catch (err) {
