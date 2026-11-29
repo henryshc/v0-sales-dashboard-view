@@ -14,6 +14,8 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { LIMITE_CELDA, LIMITE_SEGURO, textoParaNube } from './compactar'
+
 export const GOOGLE_SCRIPT_URL =
   process.env.GOOGLE_SCRIPT_URL ||
   'https://script.google.com/macros/s/AKfycbxufMWqOv5-cv_DUe4HThGywEMg1CwoJk7a0TH9zZwt44ViJaC3xOHYyd09BFNUQU7B/exec'
@@ -175,11 +177,17 @@ export async function leerNube(): Promise<any> {
 }
 
 export async function escribirNube(datos: any): Promise<string> {
+  // La nube guarda todo en una celda de Google Sheets (maximo 50.000 caracteres):
+  // se quitan los valores por defecto y no se intenta guardar si no cabe.
+  const body = textoParaNube(datos)
+  if (body.length > LIMITE_SEGURO) {
+    throw new Error(`La base de datos no cabe en la nube (${body.length} de ${LIMITE_CELDA} caracteres)`)
+  }
   const res = await fetch(GOOGLE_SCRIPT_URL, {
     method: 'POST',
     redirect: 'follow',
     headers: { 'content-type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(datos),
+    body,
   })
   if (!res.ok) throw new Error(`La nube respondió ${res.status} al guardar`)
   return res.text()

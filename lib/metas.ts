@@ -55,7 +55,9 @@ export function actualizarEspejo(mes: any): any {
   if (!mes || !Array.isArray(mes.sellers)) return mes
   const nuevo: Record<string, Entrada> = { ...espejo(mes) }
   for (const s of mes.sellers) {
-    if (!s || !esLeads(s.leads)) continue
+    // Solo metas escritas a mano (con fecha): las de por defecto se vuelven a crear solas
+    // y asi la copia ocupa poco espacio en la nube (que tiene limite de tamano).
+    if (!s || !esLeads(s.leads) || !s.leadsUpdatedAt) continue
     const k = nombreClave(s.name)
     const previa = nuevo[k]
     if (previa && tiempo(previa.leadsUpdatedAt) > tiempo(s.leadsUpdatedAt)) continue

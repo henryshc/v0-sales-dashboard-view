@@ -20,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { generateAIAnalysis, type AIAnalysis } from '@/app/actions/ai-analysis';
 import { type A2Estado } from '@/lib/a2-sync';
 import { actualizarEspejo, conservarLeads, normalizarMes } from '@/lib/metas';
+import { AVISO_LLENO, LIMITE_CELDA } from '@/lib/compactar';
 import { calcularNota, desgloseNota, kpiPercent, pesosEfectivos, DEFAULT_WEIGHTS as PESOS_BASE, WEIGHT_KEYS, KPI_LABELS, type WeightKey } from '@/lib/kpi';
 
 // ============================================================================
@@ -354,7 +355,7 @@ const DataService = {
       return { history: {}, globalTargets: null, version: null };
     }
   },
-  async saveData(historyApp: HistoryMap): Promise<{ success: boolean; localBackup: boolean }> {
+  async saveData(historyApp: HistoryMap): Promise<{ success: boolean; localBackup: boolean; error?: string; soloLectura?: boolean; size?: number }> {
     // Copia de respaldo de las metas Home/Pospago dentro del mes (globalTargets._metasLeads):
     // sobrevive aunque una version vieja de la app vuelva a guardar los vendedores sin ellas.
     const history: HistoryMap = {};
@@ -364,14 +365,18 @@ const DataService = {
     
     try {
       // Guardar via proxy server-side (evita CORS y permite leer la respuesta)
-      await fetch('/api/data', {
+      const r = await fetch('/api/data', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ history, globalTargets: null, version: DATA_VERSION })
       });
-      return { success: true, localBackup: true };
+      // El servidor confirma que la nube quedo guardada (antes se daba por hecho).
+      const res = await r.json().catch(() => null);
+      if (r.status === 403 && res?.soloLectura) return { success: false, localBackup: true, soloLectura: true };
+      if (!r.ok || !res?.success) return { success: false, localBackup: true, error: res?.error || `Error ${r.status}`, size: res?.size };
+      return { success: true, localBackup: true, size: res?.size };
     } catch { 
-      return { success: false, localBackup: true }; 
+      return { success: false, localBackup: true, error: 'Sin conexion' }; 
     }
   }
 };
@@ -769,21 +774,29 @@ const DigimaxSalesView = () => {
     initData();
   }, []);
 
+  // Error de guardado visible: si la nube no confirma, se avisa y se reintenta cada 30 s.
+  const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
+  const [reintentoGuardado, setReintentoGuardado] = useState(0);
+  const [tamanoNube, setTamanoNube] = useState<number | null>(null);
   useEffect(() => {
     if (isLoading || syncStatus === 'updating') return;
     setSyncStatus('saving');
+    let reintento: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(async () => { 
       const result = await DataService.saveData(history); 
-      if (result.success) {
-        setSyncStatus('synced');
-      } else if (result.localBackup) {
-        // Cloud failed but localStorage saved - show warning
-        setSyncStatus('synced'); // Still show synced since localStorage has it
-        console.log('[v0] Cloud save failed, but localStorage backup saved');
+      setSyncStatus('synced');
+      if (result.size) setTamanoNube(result.size);
+      if (result.success || result.soloLectura) {
+        setErrorGuardado(null);
+      } else {
+        // Los cambios quedan en este navegador (respaldo local) hasta que la nube los acepte.
+        console.log('[v0] La nube no guardo:', result.error);
+        setErrorGuardado(result.error || 'No se pudo guardar');
+        reintento = setTimeout(() => setReintentoGuardado(n => n + 1), 30000);
       }
     }, 500); // Reduced from 2000ms for faster real-time updates
-    return () => clearTimeout(timer);
-  }, [history, isLoading]);
+    return () => { clearTimeout(timer); if (reintento) clearTimeout(reintento); };
+  }, [history, isLoading, reintentoGuardado]);
 
 const currentMonthData: MonthData = useMemo(() => {
   const withNormalizedSellers = (md: MonthData): MonthData => ({ ...md, sellers: (md.sellers || []).map(normalizeSeller) });
@@ -814,6 +827,8 @@ const currentMonthData: MonthData = useMemo(() => {
   useEffect(() => { isEditingRef.current = isEditing; }, [isEditing]);
   useEffect(() => { syncStatusRef.current = syncStatus; }, [syncStatus]);
   useEffect(() => { a2EsperandoRef.current = a2Esperando; }, [a2Esperando]);
+  const errorGuardadoRef = useRef<string | null>(null);
+  useEffect(() => { errorGuardadoRef.current = errorGuardado; }, [errorGuardado]);
 
   const recargarDesdeNube = async () => {
     const cloudData = await DataService.loadData();
@@ -882,7 +897,8 @@ const currentMonthData: MonthData = useMemo(() => {
     if (isLoading) return;
     const id = setInterval(async () => {
       setRelojA2(Date.now());
-      if (isEditingRef.current || a2EsperandoRef.current || syncStatusRef.current !== 'synced') return;
+      // Con cambios sin confirmar en la nube no se recarga (se perderian).
+      if (isEditingRef.current || a2EsperandoRef.current || syncStatusRef.current !== 'synced' || errorGuardadoRef.current) return;
       // Pestaña con una version vieja de la app: recargar para no guardar con codigo viejo.
       if (await hayVersionNueva()) { window.location.reload(); return; }
       try {
@@ -1421,6 +1437,16 @@ const handleDeleteSeller = (id: number) => {
         </DialogContentAny>
       </Dialog>
       {/* HEADER */}
+      {errorGuardado && !ES_VISTA_DE_PRUEBA && (
+        <div className="sticky top-0 z-50 bg-rose-600 text-white text-center text-xs font-bold px-3 py-2" role="alert">
+          No se guardo en la nube: {errorGuardado}. Tus cambios estan en este navegador y se reintenta cada 30 s.
+        </div>
+      )}
+      {!errorGuardado && tamanoNube !== null && tamanoNube > AVISO_LLENO && !ES_VISTA_DE_PRUEBA && (
+        <div className="sticky top-0 z-50 bg-amber-100 text-amber-900 text-center text-[11px] font-semibold px-3 py-1.5" role="status">
+          La base de datos esta al {Math.round((tamanoNube / LIMITE_CELDA) * 100)} % de su limite en Google Sheets.
+        </div>
+      )}
       {ES_VISTA_DE_PRUEBA && (
         <div className="sticky top-0 z-50 bg-amber-400 text-amber-950 text-center text-xs font-bold px-3 py-2" role="alert">
           Vista de prueba: muestra los datos reales pero NO guarda cambios. Usa v0-sales-dashboard-view.vercel.app
