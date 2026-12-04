@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leads · Digimax</title>
+<link rel="icon" href="/logo.webp">
+<style>
+:root{
+  --bg:#f6f5f1;--panel:#ffffff;--ink:#1c1d1f;--mut:#6b6e75;--line:#e3e1da;--soft:#efede6;
+  --acc:#0b6e5f;--acc-ink:#ffffff;--acc-soft:#dff1ec;--wa:#128c4a;--warn:#a05a00;--warn-soft:#fbefd9;
+  --bad:#a3312b;--bad-soft:#f8e3e1;--vip:#6a4bb3;--vip-soft:#ece6f8;--blue:#1f5fa8;--blue-soft:#e1ecf8;
+  --r:10px;--sh:0 1px 2px rgba(0,0,0,.05),0 6px 22px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#141516;--panel:#1d1f21;--ink:#ecebe6;--mut:#9a9da3;--line:#2e3134;--soft:#25282b;
+  --acc:#3fb7a2;--acc-ink:#06231e;--acc-soft:#173630;--wa:#35c275;--warn:#e0a44a;--warn-soft:#3a2d15;
+  --bad:#ec8a83;--bad-soft:#3b1f1d;--vip:#b39cf0;--vip-soft:#2b2440;--blue:#7db3ee;--blue-soft:#1b2a3c;
+  --sh:0 1px 2px rgba(0,0,0,.4),0 6px 22px rgba(0,0,0,.35);
+}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:1280px;margin:0 auto;padding:18px 18px 60px}
+header{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+h1{font-size:21px;margin:0;letter-spacing:-.01em}
+h1 small{display:block;font-size:12.5px;font-weight:400;color:var(--mut);letter-spacing:0;margin-top:2px}
+.sp{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--mut)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:600}
+.btn.wa{background:var(--wa);border-color:var(--wa);color:#fff;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn.sm{padding:4px 9px;font-size:12.5px}
+.btn[disabled],.btn.off{opacity:.45;pointer-events:none}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tab{border:1px solid var(--line);background:var(--panel);border-radius:var(--r);padding:9px 14px;cursor:pointer;text-align:left;min-width:128px}
+.tab b{display:block;font-size:19px;line-height:1.15;font-variant-numeric:tabular-nums}
+.tab span{font-size:12.5px;color:var(--mut)}
+.tab.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);background:var(--acc-soft)}
+.tab.on span{color:var(--ink)}
+.hint{color:var(--mut);font-size:12.5px;margin:-4px 0 12px}
+.filters{display:grid;grid-template-columns:2fr repeat(4,1fr) auto auto;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px;margin-bottom:12px;align-items:end}
+@media (max-width:1050px){.filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.filters,.filters.f2,.filters.rep{grid-template-columns:repeat(2,minmax(0,1fr))}.filters .f:first-child{grid-column:1/-1}header{gap:8px}header .btn{padding:6px 10px;font-size:13px}}
+a.btn{text-decoration:none;color:inherit;display:inline-block}
+.f select{max-width:100%}
+.filters>*{min-width:0}
+.f label{display:block;font-size:11.5px;color:var(--mut);margin-bottom:3px}
+.f input,.f select{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:6px 8px;min-width:0}
+.f.row{display:flex;gap:6px}
+.f.row>div{flex:1;min-width:0}
+.filters.f2{grid-template-columns:2fr 1fr 1fr 2fr 1fr 1fr;margin-top:-4px}
+@media (max-width:1050px){.filters.f2{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:640px){.filters.f2{grid-template-columns:repeat(2,1fr)}}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;padding-bottom:6px;white-space:nowrap}
+.bar{display:flex;align-items:center;gap:10px;margin-bottom:8px;color:var(--mut);font-size:13px;flex-wrap:wrap}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);font-weight:600;background:var(--soft);cursor:pointer;white-space:nowrap;user-select:none}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--soft)}
+tbody tr:last-child td{border-bottom:0}
+.nm{font-weight:600}
+.sub{color:var(--mut);font-size:12.5px}
+.chip{display:inline-block;font-size:11.5px;border-radius:99px;padding:1px 8px;margin:1px 3px 1px 0;background:var(--soft);white-space:nowrap}
+.chip.ren{background:var(--blue-soft);color:var(--blue)}.chip.ina{background:var(--bad-soft);color:var(--bad)}
+.chip.vip{background:var(--vip-soft);color:var(--vip)}.chip.cru{background:var(--warn-soft);color:var(--warn)}
+.chip.ok{background:var(--acc-soft);color:var(--acc)}
+.pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:9px 10px;color:var(--mut);font-size:13px}
+.empty{padding:40px 20px;text-align:center;color:var(--mut)}
+/* carga */
+#load{max-width:560px;margin:12vh auto;text-align:center}
+#load .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px;box-shadow:var(--sh)}
+.prog{height:6px;background:var(--soft);border-radius:9px;overflow:hidden;margin:16px 0 10px}
+.prog i{display:block;height:100%;width:5%;background:var(--acc);transition:width .3s}
+#err{display:none;text-align:left;margin-top:14px;background:var(--bad-soft);color:var(--bad);border-radius:8px;padding:12px;font-size:13px;white-space:pre-wrap;word-break:break-word}
+/* ficha */
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;z-index:9}
+#fx{position:fixed;top:0;right:0;bottom:0;width:min(520px,100%);background:var(--panel);border-left:1px solid var(--line);box-shadow:var(--sh);transform:translateX(102%);transition:transform .18s;z-index:10;display:flex;flex-direction:column}
+#fx.on{transform:none}#ov.on{display:block}
+.fh{padding:16px 18px 12px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+.fh h2{margin:0;font-size:18px;line-height:1.25}
+.fb{padding:14px 18px 24px;overflow-y:auto;flex:1}
+.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 14px}
+.kp div{background:var(--soft);border-radius:8px;padding:8px 10px}
+.kp b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
+.kp span{font-size:11.5px;color:var(--mut)}
+.sec{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);font-weight:600;margin:16px 0 6px}
+textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px;resize:vertical;min-height:92px}
+.rowb{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.hist td,.hist th{padding:6px 8px;font-size:13px}
+.hist th{cursor:default}
+.dev{color:var(--bad)}
+.note{font-size:12.5px;color:var(--mut)}
+/* datos */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:900px){.grid2{grid-template-columns:1fr}}
+.pad{padding:14px 16px}
+.pad h3{margin:0 0 4px;font-size:15px}
+.meter{height:8px;background:var(--soft);border-radius:9px;overflow:hidden;min-width:90px}
+.meter i{display:block;height:100%;background:var(--acc)}
+.stack{display:flex;height:22px;border-radius:6px;overflow:hidden;margin:8px 0 6px;background:var(--soft)}
+.stack i{display:block;height:100%}
+.lg{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--mut)}
+.lg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+.pill{display:inline-block;font-size:11.5px;border-radius:99px;padding:1px 9px;background:var(--soft);color:var(--mut);margin-left:6px;vertical-align:1px;white-space:nowrap}
+.pill.ok{background:var(--acc-soft);color:var(--acc)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.banner{border-radius:var(--r);padding:9px 12px;margin:0 0 12px;font-size:13px;background:var(--warn-soft);color:var(--warn)}
+.banner.bad{background:var(--bad-soft);color:var(--bad);font-weight:600}
+.sortb{display:flex;gap:6px;align-items:center;margin-left:auto;flex-wrap:wrap}
+.sortb select,.rowb select{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:5px 8px}
+.filters.rep{grid-template-columns:1.2fr 1fr 1fr 1.3fr 1.1fr 1.5fr auto}
+@media (max-width:1050px){.filters.rep{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:640px){.filters.rep{grid-template-columns:repeat(2,1fr)}.kp{grid-template-columns:repeat(2,1fr)}}
+tr.tot td{font-weight:700;background:var(--soft)}
+#rH th{cursor:pointer}
+</style>
+</head>
+<body>
+<div id="load"><div class="box">
+  <h1>Leads Digimax</h1>
+  <p class="sub" id="lmsg">Leyendo clientes y ventas de A2…</p>
+  <div class="prog"><i id="lbar"></i></div>
+  <div class="note" id="lsub"></div>
+  <div id="err"></div>
+  <div class="rowb" style="justify-content:center;margin-top:14px"><button class="btn" id="retry" style="display:none">Reintentar</button></div>
+</div></div>
+
+<div class="wrap" id="app" style="display:none">
+  <header>
+    <a class="btn" href="/" title="Panel de ventas">← Panel</a>
+    <h1>Leads Digimax<small id="stamp"></small></h1>
+    <div class="sp"></div>
+    <a class="btn" href="/cuenta" id="yo" title="Mi cuenta">Mi cuenta</a>
+    <button class="btn" id="bRep">Reportes</button>
+    <button class="btn" id="bDatos">Datos, CAC y LTV</button>
+    <button class="btn" id="bCsv">Descargar lista</button>
+    <button class="btn" id="bRef">Actualizar desde A2</button>
+  </header>
+  <div class="banner bad" id="avisoG" style="display:none"></div>
+  <div class="banner" id="aviso" style="display:none"></div>
+
+  <div id="vLeads">
+    <div class="tabs" id="tabs"></div>
+    <div class="hint" id="segHint"></div>
+    <div class="filters">
+      <div class="f"><label>Buscar</label><input id="q" placeholder="Nombre, teléfono, código o equipo"></div>
+      <div class="f"><label>Vendedor (última compra)</label><select id="fV"></select></div>
+      <div class="f"><label>Estado del cliente</label><select id="fE"></select></div>
+      <div class="f"><label>Categoría comprada</label><select id="fC"></select></div>
+      <div class="f row"><div><label>Últ. compra desde</label><input type="date" id="fD1"></div><div><label>hasta</label><input type="date" id="fD2"></div></div>
+      <div class="f"><label>Gestión</label><select id="fG"></select></div>
+      <div><label class="chk"><input type="checkbox" id="fW" checked> Solo con WhatsApp</label><button class="btn sm" id="bClr">Limpiar filtros</button></div>
+    </div>
+    <div class="filters f2">
+      <div class="f"><label>Filtro numérico 1</label><select id="nK1"><option value="">Sin filtro</option><option value="venta">Compra acumulada (L)</option><option value="eq">Equipos comprados</option><option value="nf">Facturas</option><option value="ltv">LTV (margen, L)</option><option value="venta12">Compra últimos 12 meses (L)</option><option value="mu">Meses desde última compra</option><option value="me">Meses desde último equipo</option></select></div>
+      <div class="f"><label>Que sea</label><select id="nO1"><option value=">=">Mayor o igual que</option><option value="<=">Menor o igual que</option></select></div>
+      <div class="f"><label>Valor</label><input type="number" id="nV1" min="0" step="any" placeholder="Ej. 5000"></div>
+      <div class="f"><label>Filtro numérico 2</label><select id="nK2"><option value="">Sin filtro</option><option value="venta">Compra acumulada (L)</option><option value="eq">Equipos comprados</option><option value="nf">Facturas</option><option value="ltv">LTV (margen, L)</option><option value="venta12">Compra últimos 12 meses (L)</option><option value="mu">Meses desde última compra</option><option value="me">Meses desde último equipo</option></select></div>
+      <div class="f"><label>Que sea</label><select id="nO2"><option value=">=">Mayor o igual que</option><option value="<=">Menor o igual que</option></select></div>
+      <div class="f"><label>Valor</label><input type="number" id="nV2" min="0" step="any" placeholder="Ej. 3"></div>
+    </div>
+    <div class="bar"><span id="cnt"></span><div class="sortb"><label class="sub" for="oK">Ordenar por</label><select id="oK">
+      <option value="ult">Fecha de última compra</option><option value="pri">Fecha de primera compra</option><option value="nf">Cantidad de compras</option>
+      <option value="venta">Compra acumulada</option><option value="ltv">LTV (margen acumulado)</option><option value="venta12">Compra últimos 12 meses</option>
+      <option value="eq">Equipos comprados</option><option value="eqult">Fecha del último equipo</option><option value="nom">Nombre</option><option value="vend">Vendedor</option><option value="ges">Gestión</option>
+    </select><select id="oD"><option value="-1">Mayor a menor · más reciente primero</option><option value="1">Menor a mayor · más antiguo primero</option></select></div></div>
+    <div class="card"><div class="tw"><table>
+      <thead id="tHead"><tr>
+        <th data-k="nom">Cliente</th><th data-k="ult">Última compra</th><th data-k="eqult">Último equipo</th>
+        <th class="n" data-k="nf">Compras</th><th class="n" data-k="venta">Venta acum.</th><th class="n" data-k="ltv">LTV</th><th data-k="vend">Vendedor</th><th>Segmentos</th><th data-k="ges">Gestión</th><th></th>
+      </tr></thead><tbody id="tb"></tbody></table></div>
+      <div class="pager"><span id="pinfo"></span><button class="btn sm" id="pPrev">Anterior</button><button class="btn sm" id="pNext">Siguiente</button></div>
+    </div>
+    <p class="note" style="margin-top:10px">Montos sin ISV, con descuentos y devoluciones restados. LTV = margen bruto acumulado del cliente (venta sin ISV − costo registrado en A2). No incluye ventas a Consumidor final ni a financieras (OLA, KREDIYA, Proyectos Disruptivos): A2 no guarda quién fue el comprador en esas facturas.</p>
+  </div>
+
+  <div id="vRep" style="display:none">
+    <div class="rowb" style="margin:0 0 12px"><button class="btn" id="bBack2">← Volver a los leads</button><span class="sp"></span><button class="btn pri" id="rCsv">Descargar reporte (CSV)</button></div>
+    <div class="filters rep">
+      <div class="f"><label>Agrupar por</label><select id="rG"></select></div>
+      <div class="f"><label>Desde</label><select id="rD1"></select></div>
+      <div class="f"><label>Hasta</label><select id="rD2"></select></div>
+      <div class="f"><label>Vendedor</label><select id="rV"></select></div>
+      <div class="f"><label>Tipo de cliente</label><select id="rT"></select></div>
+      <div class="f"><label>Cliente</label><input id="rQ" placeholder="Nombre o código"></div>
+      <div><button class="btn sm" id="rClr">Limpiar</button></div>
+    </div>
+    <div class="bar"><span id="rCnt"></span></div>
+    <div class="card"><div class="tw"><table><thead id="rH"></thead><tbody id="rB"></tbody></table></div></div>
+    <p class="note" style="margin-top:10px">Montos sin ISV, con descuentos y devoluciones restados. Margen = venta − costo registrado en A2. Incluye todas las facturas: clientes con nombre, financieras, Consumidor final y operadores (usa «Tipo de cliente» para separarlos). El vendedor es el asignado en cada factura. Pulsa un encabezado para ordenar.</p>
+  </div>
+
+  <div id="vDatos" style="display:none">
+    <div class="rowb" style="margin:0 0 12px"><button class="btn" id="bBack">← Volver a los leads</button></div>
+    <div id="datos"><div class="empty">Calculando…</div></div>
+  </div>
+</div>
+
+<div id="ov"></div>
+<aside id="fx" aria-hidden="true"><div class="fh"><div style="flex:1"><h2 id="fN"></h2><div class="sub" id="fS"></div></div><button class="btn sm" id="fX">Cerrar</button></div><div class="fb" id="fB"></div></aside>
+
+<script>
+(function(){
+"use strict";
+var EXCL=['00001','19721','18150','08019024589432','00229','00230','00265','01096','18436','00011'];
+var FIN=['19721','18150','08019024589432'], OPE=['00229','00230','00265','01096','18436','00011'];
+var EQCATS=['00001','00002','00003','00004','00016','00021','00024','00030','00032','00033','00034','00035','00037','00041','00043','00022','00036','00005','00027','00031'];
+var META={2023:4783.53,2024:90674.64,2025:78509.60,2026:27654.10}; /* inversión Meta de Digimax en HNL; 2023 = solo nov-dic. Actualizar cada año */
+var VIP_MONTO=7500, VIP_EQ=3, REN_MIN=10, REN_MAX=30, INA_MESES=12, CRU_MESES=12, PAGE=50, LOTE=5000;
+function inl(a){return a.map(function(s){return "'"+s+"'"}).join(',')}
+var GRUPO="CASE WHEN l.cod IN ('COMISIONES','REPARACIONES') OR i.cat='00007' THEN 'S' WHEN i.cat='00008' THEN 'P' "+
+ "WHEN l.cod LIKE 'SIM%' OR i.cat IN ('00042','00009','00025') THEN 'C' "+
+ "WHEN i.cat IN ("+inl(EQCATS)+") AND l.p>=300 THEN 'E' ELSE 'A' END";
+var CTE_L="l AS (SELECT d.FDI_OPERACION_AUTOINCREMENT id, TRIM(d.FDI_CODIGO) cod, d.FDI_CANTIDAD q, d.FDI_PRECIOCONDESCUENTO p, coalesce(d.FDI_COSTO,0) costo, "+
+ "sum(d.FDI_CANTIDAD*d.FDI_PRECIOCONDESCUENTO) OVER (PARTITION BY d.FDI_OPERACION_AUTOINCREMENT) bruto FROM SDetalleVenta d WHERE d.FDI_TIPOOPERACION IN (11,12)), "+
+ "i AS (SELECT TRIM(a.FI_CODIGO) cod, max(TRIM(a.FI_DESCRIPCION)) descr, max(TRIM(a.FI_CATEGORIA)) cat, max(TRIM(g.FD_DESCRIPCION)) catn FROM Sinventario a LEFT JOIN Scategoria g ON TRIM(g.FD_CODIGO)=TRIM(a.FI_CATEGORIA) GROUP BY 1)";
+var VALOR="(l.q*l.p - CASE WHEN l.bruto<>0 THEN h.dsc*(l.q*l.p)/l.bruto ELSE 0 END)";
+
+function sqlClientes(off){return "WITH c AS (SELECT TRIM(FC_CODIGO) k, max(TRIM(FC_DESCRIPCION)) nom, max(regexp_replace(coalesce(FC_TELEFONO,''),'[^0-9]','','g')) tel, "+
+ "max(CASE WHEN FC_FECHANACIMIENTO BETWEEN DATE '2020-01-01' AND current_date THEN FC_FECHANACIMIENTO END) reg FROM Sclientes GROUP BY 1), "+
+ "td AS (SELECT tel, count(*) n FROM c WHERE length(tel)>=8 GROUP BY 1), "+
+ "h AS (SELECT FTI_AUTOINCREMENT id, TRIM(FTI_RESPONSABLE) cli, CASE WHEN FTI_TIPO=12 THEN -1 ELSE 1 END s, FTI_TIPO t, FTI_FECHAEMISION::DATE f, coalesce(FTI_DESCUENTO1MONTO,0) dsc, TRIM(FTI_VENDEDORASIGNADO) vend "+
+ "FROM SOperacionInv WHERE FTI_STATUS=1 AND FTI_TIPO IN (11,12) AND TRIM(FTI_RESPONSABLE) NOT IN ("+inl(EXCL)+")), "+CTE_L+", "+
+ "x AS (SELECT h.*, l.q, l.p, l.costo, coalesce(i.descr,l.cod) descr, i.catn, "+VALOR+" v, "+GRUPO+" g FROM h JOIN l USING(id) LEFT JOIN i ON i.cod=l.cod), "+
+ "a AS (SELECT cli, count(DISTINCT CASE WHEN t=11 THEN id END) nf, min(CASE WHEN t=11 THEN f END) pri, max(CASE WHEN t=11 THEN f END) ult, round(sum(s*v)) venta, round(sum(s*(v-q*costo))) ltv, "+
+ "round(sum(CASE WHEN f>=current_date - INTERVAL 12 MONTH THEN s*v ELSE 0 END)) venta12, round(sum(CASE WHEN g='E' THEN s*q ELSE 0 END)) eq, "+
+ "max(CASE WHEN g='E' AND t=11 THEN f END) eqult, arg_max(descr, f) FILTER (WHERE g='E' AND t=11) eqdesc, round(arg_max(p, f) FILTER (WHERE g='E' AND t=11)) eqprecio, "+
+ "arg_max(catn, f) FILTER (WHERE g='E' AND t=11) eqcat, round(sum(CASE WHEN g='A' THEN s*q ELSE 0 END)) acc, max(CASE WHEN g='A' AND t=11 THEN f END) accult, "+
+ "arg_max(vend, f) FILTER (WHERE t=11) vend, array_to_string(list_sort(list(DISTINCT catn) FILTER (WHERE catn IS NOT NULL AND t=11 AND g IN ('E','A'))),'|') cats FROM x GROUP BY 1) "+
+ "SELECT a.cli, c.nom, c.tel, strftime(c.reg,'%Y-%m-%d') reg, a.nf, strftime(a.pri,'%Y-%m-%d') pri, strftime(a.ult,'%Y-%m-%d') ult, a.venta, a.ltv, a.venta12, a.eq, "+
+ "strftime(a.eqult,'%Y-%m-%d') eqult, a.eqdesc, a.eqprecio, a.eqcat, a.acc, strftime(a.accult,'%Y-%m-%d') accult, a.vend, a.cats, coalesce(td.n,0) teldup "+
+ "FROM a JOIN c ON c.k=a.cli LEFT JOIN td ON td.tel=c.tel WHERE a.nf>0 AND upper(c.nom) NOT LIKE '%CONSUMIDOR%' ORDER BY a.cli LIMIT "+LOTE+" OFFSET "+off}
+function sqlHechos(off){return "WITH c AS (SELECT TRIM(FC_CODIGO) k, max(TRIM(FC_DESCRIPCION)) nom FROM Sclientes GROUP BY 1), "+
+ "h AS (SELECT FTI_AUTOINCREMENT id, TRIM(FTI_RESPONSABLE) cli, CASE WHEN FTI_TIPO=12 THEN -1 ELSE 1 END s, FTI_TIPO t, strftime(FTI_FECHAEMISION::DATE,'%Y-%m') ym, coalesce(FTI_DESCUENTO1MONTO,0) dsc, TRIM(coalesce(FTI_VENDEDORASIGNADO,'')) vend "+
+ "FROM SOperacionInv WHERE FTI_STATUS=1 AND FTI_TIPO IN (11,12)), "+CTE_L+", "+
+ "x AS (SELECT h.*, l.q, l.costo, "+VALOR+" v, "+GRUPO+" g FROM h JOIN l USING(id) LEFT JOIN i ON i.cod=l.cod), "+
+ "y AS (SELECT ym, cli, vend, count(DISTINCT CASE WHEN t=11 THEN id END) f, round(sum(s*v)) v, round(sum(s*(v-q*costo))) m, "+
+ "round(sum(CASE WHEN g='E' THEN s*v ELSE 0 END)) ve, round(sum(CASE WHEN g='E' THEN s*q ELSE 0 END)) ue, "+
+ "round(sum(CASE WHEN g='A' THEN s*v ELSE 0 END)) va, round(sum(CASE WHEN g='A' THEN s*q ELSE 0 END)) ua FROM x GROUP BY 1,2,3) "+
+ "SELECT y.ym, y.cli, y.vend, CASE WHEN y.cli IN ("+inl(FIN)+") THEN 'fin' WHEN y.cli IN ("+inl(OPE)+") THEN 'ope' "+
+ "WHEN y.cli='00001' OR c.nom IS NULL OR upper(c.nom) LIKE '%CONSUMIDOR%' THEN 'gen' ELSE 'real' END tp, y.f, y.v, y.m, y.ve, y.ue, y.va, y.ua, "+
+ "CASE WHEN y.cli IN ("+inl(FIN.concat(OPE))+") OR y.cli='00001' OR c.nom IS NULL OR upper(c.nom) LIKE '%CONSUMIDOR%' THEN c.nom END nm "+
+ "FROM y LEFT JOIN c ON c.k=y.cli ORDER BY y.ym, y.cli, y.vend LIMIT "+LOTE+" OFFSET "+off}
+var SQL_VEND="SELECT TRIM(FV_CODIGO) k, TRIM(FV_DESCRIPCION) n, FV_STATUS a FROM Svendedores";
+function sqlHist(cod){return "SELECT strftime(o.FTI_FECHAEMISION::DATE,'%Y-%m-%d') f, TRIM(o.FTI_DOCUMENTO) doc, o.FTI_TIPO t, coalesce(max(TRIM(i.FI_DESCRIPCION)),TRIM(d.FDI_CODIGO)) descr, "+
+ "sum(d.FDI_CANTIDAD) q, round(sum(d.FDI_CANTIDAD*d.FDI_PRECIOCONDESCUENTO)) monto, TRIM(o.FTI_VENDEDORASIGNADO) vend "+
+ "FROM SOperacionInv o JOIN SDetalleVenta d ON d.FDI_OPERACION_AUTOINCREMENT=o.FTI_AUTOINCREMENT LEFT JOIN Sinventario i ON TRIM(i.FI_CODIGO)=TRIM(d.FDI_CODIGO) "+
+ "WHERE o.FTI_STATUS=1 AND o.FTI_TIPO IN (11,12) AND TRIM(o.FTI_RESPONSABLE)='"+String(cod).replace(/'/g,"''")+"' "+
+ "GROUP BY o.FTI_FECHAEMISION::DATE, TRIM(o.FTI_DOCUMENTO), o.FTI_TIPO, TRIM(d.FDI_CODIGO), TRIM(o.FTI_VENDEDORASIGNADO) ORDER BY 1 DESC, 2 DESC LIMIT 300"}
+var SQL_LLENADO="SELECT count(*) total, "+
+ "sum(CASE WHEN length(trim(coalesce(FC_TELEFONO,'')))>0 THEN 1 ELSE 0 END) con_tel, "+
+ "sum(CASE WHEN regexp_replace(coalesce(FC_TELEFONO,''),'[^0-9]','','g') ~ '^(504)?[3789][0-9]{7}$' THEN 1 ELSE 0 END) tel_movil, "+
+ "count(DISTINCT CASE WHEN regexp_replace(coalesce(FC_TELEFONO,''),'[^0-9]','','g') ~ '^(504)?[3789][0-9]{7}$' THEN regexp_replace(FC_TELEFONO,'[^0-9]','','g') END) tel_unicos, "+
+ "sum(CASE WHEN FC_EMAIL LIKE '%@%' THEN 1 ELSE 0 END) con_email, "+
+ "sum(CASE WHEN length(regexp_replace(coalesce(FC_RIF,'')||coalesce(FC_NIT,''),'[^0-9]','','g'))>=13 THEN 1 ELSE 0 END) con_id, "+
+ "sum(CASE WHEN FC_FECHANACIMIENTO BETWEEN DATE '2020-01-01' AND current_date THEN 1 ELSE 0 END) con_fecha, "+
+ "sum(CASE WHEN length(trim(coalesce(FC_VENDEDOR,'')))>0 THEN 1 ELSE 0 END) con_vend FROM Sclientes";
+var SQL_NUEVOS="WITH f AS (SELECT TRIM(FTI_RESPONSABLE) cli, MIN(FTI_FECHAEMISION::DATE) primera FROM SOperacionInv WHERE FTI_STATUS=1 AND FTI_TIPO=11 AND TRIM(FTI_RESPONSABLE) NOT IN ("+inl(EXCL)+") AND upper(TRIM(FTI_RESPONSABLE)) NOT LIKE '%CONSUMIDOR%' GROUP BY 1) "+
+ "SELECT strftime(primera,'%Y') anio, count(*) clientes_nuevos FROM f WHERE primera >= DATE '2023-01-01' GROUP BY 1 ORDER BY 1";
+var BASE_REAL="c AS (SELECT TRIM(FC_CODIGO) k, max(FC_DESCRIPCION) nom FROM Sclientes GROUP BY 1), "+
+ "h AS (SELECT o.FTI_AUTOINCREMENT id, TRIM(o.FTI_RESPONSABLE) cli, CASE WHEN o.FTI_TIPO=12 THEN -1 ELSE 1 END s, o.FTI_TIPO t, o.FTI_FECHAEMISION::DATE f, coalesce(o.FTI_DESCUENTO1MONTO,0) dsc "+
+ "FROM SOperacionInv o JOIN c ON c.k=TRIM(o.FTI_RESPONSABLE) WHERE o.FTI_STATUS=1 AND o.FTI_TIPO IN (11,12) AND TRIM(o.FTI_RESPONSABLE) NOT IN ("+inl(EXCL)+") AND upper(c.nom) NOT LIKE '%CONSUMIDOR%')";
+var SQL_RET="WITH "+BASE_REAL+", pr AS (SELECT cli, min(f) pri FROM h WHERE t=11 GROUP BY 1), "+
+ "a AS (SELECT DISTINCT cli, CAST(floor(date_diff('day', f, current_date)/365.25) AS INT) k FROM h WHERE t=11), "+
+ "per AS (SELECT a.k, a.cli, CASE WHEN CAST(floor(date_diff('day', pr.pri, current_date)/365.25) AS INT)=a.k THEN 'nuevo' "+
+ "WHEN EXISTS (SELECT 1 FROM a a2 WHERE a2.cli=a.cli AND a2.k=a.k+1) THEN 'retenido' ELSE 'reactivado' END tipo FROM a JOIN pr USING(cli)) "+
+ "SELECT k, strftime(current_date - INTERVAL (k+1) YEAR + INTERVAL 1 DAY,'%Y-%m-%d') desde, strftime(current_date - INTERVAL (k) YEAR,'%Y-%m-%d') hasta, count(*) activos, "+
+ "sum(CASE WHEN tipo='nuevo' THEN 1 ELSE 0 END) nuevos, sum(CASE WHEN tipo='retenido' THEN 1 ELSE 0 END) retenidos, sum(CASE WHEN tipo='reactivado' THEN 1 ELSE 0 END) reactivados, "+
+ "(SELECT count(*) FROM a ap WHERE ap.k=per.k+1) activos_ant FROM per WHERE k<=4 GROUP BY k ORDER BY k";
+var SQL_COH="WITH "+BASE_REAL+", "+
+ "l AS (SELECT d.FDI_OPERACION_AUTOINCREMENT id, d.FDI_CANTIDAD q, d.FDI_PRECIOCONDESCUENTO p, coalesce(d.FDI_COSTO,0) costo, sum(d.FDI_CANTIDAD*d.FDI_PRECIOCONDESCUENTO) OVER (PARTITION BY d.FDI_OPERACION_AUTOINCREMENT) bruto FROM SDetalleVenta d WHERE d.FDI_TIPOOPERACION IN (11,12)), "+
+ "x AS (SELECT h.cli, h.f, h.t, h.s*(l.q*l.p - CASE WHEN l.bruto<>0 THEN h.dsc*(l.q*l.p)/l.bruto ELSE 0 END) v, h.s*l.q*l.costo co FROM h JOIN l USING(id)), "+
+ "pr AS (SELECT cli, min(f) pri FROM h WHERE t=11 GROUP BY 1), "+
+ "cv AS (SELECT x.cli, pr.pri, "+
+ "count(DISTINCT CASE WHEN x.t=11 AND x.f < pr.pri + INTERVAL 12 MONTH THEN x.f END) vis12, count(DISTINCT CASE WHEN x.t=11 AND x.f < pr.pri + INTERVAL 24 MONTH THEN x.f END) vis24, "+
+ "count(DISTINCT CASE WHEN x.t=11 AND x.f < pr.pri + INTERVAL 36 MONTH THEN x.f END) vis36, "+
+ "sum(CASE WHEN x.f < pr.pri + INTERVAL 1 DAY THEN v-co ELSE 0 END) m0, sum(CASE WHEN x.f < pr.pri + INTERVAL 12 MONTH THEN v-co ELSE 0 END) m12, "+
+ "sum(CASE WHEN x.f < pr.pri + INTERVAL 24 MONTH THEN v ELSE 0 END) v24, sum(CASE WHEN x.f < pr.pri + INTERVAL 24 MONTH THEN v-co ELSE 0 END) m24, "+
+ "sum(CASE WHEN x.f < pr.pri + INTERVAL 36 MONTH THEN v-co ELSE 0 END) m36 FROM x JOIN pr USING(cli) GROUP BY 1,2) "+
+ "SELECT year(pri) cohorte, count(*) clientes, "+
+ "round(100*avg(CASE WHEN pri <= current_date - INTERVAL 12 MONTH THEN (vis12>=2)::INT END),1) rec12, round(100*avg(CASE WHEN pri <= current_date - INTERVAL 24 MONTH THEN (vis24>=2)::INT END),1) rec24, "+
+ "round(100*avg(CASE WHEN pri <= current_date - INTERVAL 36 MONTH THEN (vis36>=2)::INT END),1) rec36, round(avg(m0)) m0, "+
+ "round(avg(CASE WHEN pri <= current_date - INTERVAL 12 MONTH THEN m12 END)) m12, round(avg(CASE WHEN pri <= current_date - INTERVAL 24 MONTH THEN v24 END)) v24, "+
+ "round(avg(CASE WHEN pri <= current_date - INTERVAL 24 MONTH THEN m24 END)) m24, round(avg(CASE WHEN pri <= current_date - INTERVAL 36 MONTH THEN m36 END)) m36 "+
+ "FROM cv WHERE year(pri)>=2021 GROUP BY 1 ORDER BY 1";
+var SQL_MEZCLA="WITH c AS (SELECT TRIM(FC_CODIGO) k, max(FC_DESCRIPCION) nom FROM Sclientes GROUP BY 1), "+
+ "h AS (SELECT FTI_AUTOINCREMENT id, TRIM(FTI_RESPONSABLE) cli, CASE WHEN FTI_TIPO=12 THEN -1 ELSE 1 END s, FTI_TIPO t, coalesce(FTI_DESCUENTO1MONTO,0) dsc FROM SOperacionInv "+
+ "WHERE FTI_STATUS=1 AND FTI_TIPO IN (11,12) AND FTI_FECHAEMISION::DATE>=current_date - INTERVAL 12 MONTH), "+CTE_L+", "+
+ "x AS (SELECT h.*, l.q, "+VALOR+" v, "+GRUPO+" g, CASE WHEN h.cli IN ("+inl(FIN)+") THEN 'fin' WHEN h.cli IN ("+inl(OPE)+") THEN 'ope' "+
+ "WHEN h.cli='00001' OR c.nom IS NULL OR upper(c.nom) LIKE '%CONSUMIDOR%' THEN 'gen' ELSE 'real' END tipo FROM h JOIN l USING(id) LEFT JOIN c ON c.k=h.cli LEFT JOIN i ON i.cod=l.cod) "+
+ "SELECT tipo, count(DISTINCT CASE WHEN t=11 THEN id END) facturas, round(sum(CASE WHEN g NOT IN ('P','S') THEN s*v ELSE 0 END)) venta, "+
+ "round(sum(CASE WHEN g='E' THEN s*q ELSE 0 END)) equipos, round(sum(CASE WHEN g='A' THEN s*v ELSE 0 END)) accesorios FROM x GROUP BY 1";
+
+/* ---------- conexión con A2 ---------- */
+var TOOLN=null, CAND=['mcp__a2-facturacion__consultar_sql','a2-facturacion__consultar_sql','mcp__remote-devices__a2-facturacion__consultar_sql','a2-facturacion:consultar_sql','consultar_sql'];
+function parseRes(r){
+  if(r==null) throw new Error('A2 no devolvió datos.');
+  if(typeof r==='string'){try{r=JSON.parse(r)}catch(e){throw new Error(r.slice(0,400))}}
+  if(r.isError){var m='';try{m=(r.content||[]).map(function(c){return c.text||''}).join(' ')}catch(e){};throw new Error(m||'A2 rechazó la consulta.')}
+  if(r.filas) return r;
+  if(r.structuredContent&&r.structuredContent.filas) return r.structuredContent;
+  if(r.structuredContent&&r.structuredContent.result) return parseRes(r.structuredContent.result);
+  if(r.content){var t=r.content.filter(function(c){return c.type==='text'}).map(function(c){return c.text}).join('');
+    var j;try{j=JSON.parse(t)}catch(e){throw new Error(t.slice(0,400)||'Respuesta de A2 ilegible.')}
+    if(j&&j.filas) return j; if(j&&j.error) throw new Error(String(j.error)); throw new Error(t.slice(0,400))}
+  if(r.result) return parseRes(r.result);
+  throw new Error('Respuesta de A2 con formato desconocido.');
+}
+var SRV='host:a2-facturacion', MCP;
+function getMcp(){if(MCP===undefined){MCP=(window.claude&&typeof window.claude.use==='function')?window.claude.use('mcp').catch(function(){return null}):Promise.resolve(null)}return MCP}
+/* A2 atiende una consulta a la vez: todas pasan por esta fila y se reintentan si A2 está ocupado */
+var COLA=Promise.resolve();
+function ocupado(e){return /busy|resource in use|ocupad/i.test(String((e&&e.message)||e||''))}
+function a2(sql,max){
+  var p=COLA.then(async function(){
+    for(var n=0;;n++){
+      try{return await a2once(sql,max)}
+      catch(e){if(ocupado(e)&&n<4){await new Promise(function(ok){setTimeout(ok,700*(n+1))});continue}throw e}
+    }
+  });
+  COLA=p.catch(function(){});
+  return p}
+async function a2once(sql,max){
+  var args={sql:sql,max_filas:max||LOTE}, m=await getMcp();
+  if(m){
+    for(var n=0;;n++){
+      try{var r=await m.callTool(SRV,'consultar_sql',args,{cache:false});return parseRes(r.payload!=null&&typeof r.payload==='object'?r.payload:r)}
+      catch(e){if(e&&e.code&&e.retryable&&n<1){await new Promise(function(ok){setTimeout(ok,Math.min(e.retryAfterMs||1500,8000))});continue}throw e}
+    }
+  }
+  var cw=window.cowork;
+  if(cw&&typeof cw.callMcpTool==='function'){
+    var names=TOOLN?[TOOLN]:CAND, last=null;
+    for(var k=0;k<names.length;k++){
+      try{var r2=parseRes(await cw.callMcpTool(names[k],args));TOOLN=names[k];return r2}
+      catch(e2){last=e2;if(TOOLN||!/not found|unknown tool|no such tool|no existe|not available|no tool/i.test(String(e2&&e2.message||e2)))throw e2}
+    }
+    throw last;
+  }
+  var e0=new Error('NOAPI');e0.code='noapi';throw e0;
+}
+function errMsg(e){var c=e&&e.code, d=(e&&e.message)?'\n\nDetalle: '+e.message:'';
+  if(c==='noapi'||c==='not_granted'||c==='capability_disabled'||c==='capability_removed')return 'Esta app lee A2 en vivo y solo funciona abierta dentro de la app Claude de la computadora de la tienda, con tu cuenta.';
+  if(c==='server_not_connected'||c==='server_not_found')return 'Esta pantalla no está conectada a A2: el conector a2-facturacion solo funciona en la app Claude de la computadora de la tienda.';
+  if(c==='not_in_manifest'||c==='approval_required'||c==='consent_required'||c==='cancelled')return 'Falta tu permiso para que esta app lea A2. Pulsa Reintentar y elige Permitir cuando Claude lo pregunte.';
+  if(c==='blocked_by_policy')return 'La configuración de tu cuenta bloquea el uso de este conector desde la app.';
+  if(c==='server_unavailable'||c==='upstream_error')return 'A2 no respondió a tiempo. Revisa la VPN y pulsa Reintentar.'+d;
+  if(ocupado(e))return 'A2 está ocupado con otra consulta. Espera unos segundos y pulsa Actualizar desde A2.';
+  if(c==='tool_error')return 'A2 rechazó la consulta.'+d;
+  return 'No se pudo leer A2.'+d}
+function rows(r){var c=r.columnas;return r.filas.map(function(f){var o={};for(var j=0;j<c.length;j++)o[c[j]]=f[j];return o})}
+
+/* ---------- utilidades ---------- */
+var $=function(id){return document.getElementById(id)};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+var HOY=new Date();HOY.setHours(0,0,0,0);
+function pd(s){if(!s)return null;var p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2])}
+function meses(s){var d=pd(s);if(!d)return null;return (HOY-d)/2629800000}
+function fdate(s){if(!s)return '—';var p=s.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
+function hace(s){var m=meses(s);if(m==null)return '';if(m<1){var d=Math.round(m*30.44);return d<=0?'hoy':'hace '+d+(d===1?' día':' días')}
+  if(m<24){var k=Math.round(m);return 'hace '+k+(k===1?' mes':' meses')}var a=Math.round(m/12*10)/10;return 'hace '+String(a).replace('.',',')+' años'}
+function L(n){return 'L '+Math.round(n||0).toLocaleString('en-US')}
+function N(n){return Math.round(n||0).toLocaleString('en-US')}
+function pct(a,b){return b?Math.round(a/b*1000)/10:0}
+function movil(t){t=String(t||'');if(t.length===11&&t.indexOf('504')===0)t=t.slice(3);return /^[3789]\d{7}$/.test(t)?t:''}
+function telFmt(t){return t?t.slice(0,4)+'-'+t.slice(4):''}
+function cap(s){return s.charAt(0).toUpperCase()+s.slice(1).toLowerCase()}
+function nombrePila(n){n=String(n||'').trim();if(!n||/^\d/.test(n)||/\b(S\.?A\.?|S\.? ?DE ?R\.?L\.?|STORE|INVERSIONES|INV\.|CORP|MUNICIPALIDAD|COMPAÑIA|SERVICIOS|ALMACEN|CABLE)\b/i.test(n)||n.length<3)return '';
+  var p=n.split(/\s+/)[0].replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]/g,'');return p.length>=3?cap(p):''}
+
+/* ---------- gestión: en la nube (base de datos de la app) y copia local ---------- */
+var GES={}, GKEY='dgx_leads_gestion_v1', GOK=true, GDB=null, GSUB=null, GCOLA={}, GERR='';
+var USRP=null, MEID=null, PUEDE=null, NOMS={};
+var SOLO_LECTURA='Tu acceso a esta app es de solo lectura: lo que marques en Gestión no se guarda para el equipo. Pide a Henry que te invite por correo como Editor.';
+function getUser(){if(!USRP)USRP=(window.claude&&typeof window.claude.use==='function')?Promise.resolve(window.claude.use('user')).catch(function(){return null}):Promise.resolve(null);return USRP}
+async function nombres(ids){var u=await getUser(),f=[];ids.forEach(function(x){if(x&&!(x in NOMS)&&f.indexOf(x)<0)f.push(x)});
+  if(u&&f.length){try{var ps=await u.profiles(f);f.forEach(function(i){NOMS[i]=(ps[i]&&ps[i].name)||''})}catch(e){}}return NOMS}
+var GEST=[['','Pendiente'],['con','Contactado'],['int','Interesado'],['ven','Vendió'],['no','No interesado'],['mal','Número malo']];
+function gLoad(){try{var l=JSON.parse(localStorage.getItem(GKEY)||'{}')||{};Object.keys(l).forEach(function(k){if(!GES[k])GES[k]=l[k]})}catch(e){GOK=false}gNube()}
+function gCache(){try{localStorage.setItem(GKEY,JSON.stringify(GES))}catch(e){GOK=false}}
+function gBucket(cli){var h=0;for(var i=0;i<cli.length;i++)h=(h*31+cli.charCodeAt(i))>>>0;return 'b'+(h%16)}
+function gEscribir(b,part){if(!GDB)return;if(PUEDE===false){GERR=SOLO_LECTURA;pintaEstado();return}var db=GDB;
+  GCOLA[b]=(GCOLA[b]||Promise.resolve()).then(async function(){var ref=db.doc('gestion/'+b),sn=await ref.get();if(sn.exists)await ref.update(part);else await ref.set(part);if(GERR){GERR='';pintaEstado()}})
+   .catch(function(e){GERR=(e&&e.code==='invalid_argument')?SOLO_LECTURA:'No se pudo guardar la gestión en la nube; revisa la conexión. Lo marcado queda solo en esta pantalla.';pintaEstado()})}
+async function gNube(){if(GSUB)return;var db=await getDb();if(!db||GSUB)return;var primera=true;
+  var u=await getUser();if(u){try{MEID=await u.id()}catch(e){}try{PUEDE=await u.can('data.write')}catch(e){}}
+  if(GSUB)return;if(PUEDE===false){GERR=SOLO_LECTURA;pintaEstado()}
+  GSUB=db.collection('gestion').onSnapshot(function(sn){var nube={};
+    sn.docs.forEach(function(d){var o=d.data()||{};Object.keys(o).forEach(function(k){nube[k]=o[k]})});
+    if(primera){primera=false;GDB=db;var sube={};Object.keys(GES).forEach(function(k){var g=GES[k];if(!nube[k]&&g&&(g.e||g.n))sube[k]=g});
+      var porB={};Object.keys(sube).forEach(function(k){var b=gBucket(k);(porB[b]=porB[b]||{})[k]=sube[k]});Object.keys(porB).forEach(function(b){gEscribir(b,porB[b])})}
+    Object.keys(nube).forEach(function(k){GES[k]=nube[k]});gCache();if($('app').style.display!=='none')render()},
+   function(){GDB=null;GSUB=null});
+  GDB=db}
+function gSet(cli,g){if(MEID)g.por=MEID;GES[cli]=g;gCache();if(GDB){var p={};p[cli]=g;gEscribir(gBucket(cli),p)}}
+function gName(k){for(var i=0;i<GEST.length;i++)if(GEST[i][0]===(k||''))return GEST[i][1];return 'Pendiente'}
+
+/* ---------- estado ---------- */
+var D=[], VEND={}, S={seg:'all',q:'',v:'',e:'',c:'',d1:'',d2:'',g:'*',w:true,sort:'ult',dir:-1,page:0,n1:{k:'',o:'>=',v:''},n2:{k:'',o:'>=',v:''}}, CUR=[];
+var SEGS=[['all','Todos los clientes','Clientes con nombre y al menos una compra.'],
+ ['ren','Renovación','Su último equipo tiene entre '+REN_MIN+' y '+REN_MAX+' meses: ya está en edad de cambiarlo. Quienes recompran en Digimax lo hacen a los 10–11 meses (mediana).'],
+ ['ina','Inactivos','Compraron 2 veces o más y llevan más de '+INA_MESES+' meses sin volver.'],
+ ['vip','VIP','3 equipos o más, o '+L(VIP_MONTO)+' o más de compra acumulada (cerca del 2% que más compra).'],
+ ['cru','Venta cruzada','Compraron equipo en los últimos '+CRU_MESES+' meses y no llevaron accesorios ese día ni después: ofrecer cobertor, vidrio, cargador.']];
+var ESTS=[['nue','Nuevo (1.ª compra ≤ 90 días)'],['act','Activo (≤ 12 meses)'],['rie','En riesgo (12–24 meses)'],['dor','Dormido (> 24 meses)']];
+function prep(o){
+  o.tel=movil(o.tel);o.ltv=o.ltv==null?null:+o.ltv;o.mu=meses(o.ult);o.me=meses(o.eqult);o.catsA=o.cats?o.cats.split('|'):[];
+  var mp=meses(o.pri);
+  o.est=(mp!=null&&mp<=3)?'nue':(o.mu<=12?'act':(o.mu<=24?'rie':'dor'));
+  o.seg={ren:o.me!=null&&o.me>=REN_MIN&&o.me<=REN_MAX, ina:o.nf>=2&&o.mu>INA_MESES, vip:o.eq>=VIP_EQ||o.venta>=VIP_MONTO,
+         cru:o.me!=null&&o.me<=CRU_MESES&&(!o.accult||o.accult<o.eqult)};
+  o.hay=(o.nom+' '+o.tel+' '+o.cli+' '+(o.eqdesc||'')).toLowerCase();
+  return o}
+function vname(k){var v=VEND[k];return v?v.n:(k||'—')}
+function okN(o,c){if(!c||!c.k||c.v===''||c.v==null)return true;var x=o[c.k];if(x==null)return false;var v=+c.v;if(isNaN(v))return true;return c.o==='<='?x<=v:x>=v}
+function pasa(o,sinSeg){
+  if(!sinSeg&&S.seg!=='all'&&!o.seg[S.seg])return false;
+  if(S.w&&!o.tel)return false;
+  if(S.v&&o.vend!==S.v)return false;
+  if(S.e&&o.est!==S.e)return false;
+  if(S.c&&o.catsA.indexOf(S.c)<0)return false;
+  if(S.d1&&(!o.ult||o.ult<S.d1))return false;
+  if(S.d2&&(!o.ult||o.ult>S.d2))return false;
+  if(!okN(o,S.n1)||!okN(o,S.n2))return false;
+  if(S.g!=='*'){var g=(GES[o.cli]||{}).e||'';if(g!==S.g)return false}
+  if(S.q){var t=S.q.toLowerCase().split(/\s+/);for(var i=0;i<t.length;i++)if(t[i]&&o.hay.indexOf(t[i])<0)return false}
+  return true}
+function cmp(a,b){var k=S.sort,x,y;
+  if(k==='ges'){x=gName((GES[a.cli]||{}).e);y=gName((GES[b.cli]||{}).e)}
+  else if(k==='vend'){x=vname(a.vend);y=vname(b.vend)}else{x=a[k];y=b[k]}
+  if(x==null||x==='')return 1;if(y==null||y==='')return -1;
+  return (x<y?-1:x>y?1:0)*S.dir}
+
+/* ---------- pintar ---------- */
+function chips(o){var h='';if(o.seg.ren)h+='<span class="chip ren">Renovación</span>';if(o.seg.ina)h+='<span class="chip ina">Inactivo</span>';
+  if(o.seg.vip)h+='<span class="chip vip">VIP</span>';if(o.seg.cru)h+='<span class="chip cru">Venta cruzada</span>';return h||'<span class="sub">—</span>'}
+function mensaje(o,seg){var n=nombrePila(o.nom), hola='Hola'+(n?' '+n:'')+', le saluda Digimax 👋 ', eq=o.eqdesc?cap(o.eqdesc):'equipo';
+  if(seg==='all'||!o.seg[seg])seg=o.seg.cru?'cru':o.seg.ren?'ren':o.seg.ina?'ina':o.seg.vip?'vip':'gen';
+  if(seg==='ren')return hola+'Su '+eq+' ya tiene '+hace(o.eqult).replace('hace ','')+' con usted. Nos llegaron equipos nuevos, al contado y a crédito. ¿Le envío opciones?';
+  if(seg==='ina')return hola+'Hace tiempo no nos visita y queremos atenderle de nuevo. ¿Busca celular, accesorios o recargas? Con gusto le envío opciones.';
+  if(seg==='vip')return hola+'Gracias por preferirnos. Queremos avisarle primero de lo nuevo que nos llegó. ¿Le envío las opciones?';
+  if(seg==='cru')return hola+'¿Cómo le ha salido su '+eq+'? Tenemos cobertor, vidrio templado y cargador para ese modelo. ¿Le aparto alguno?';
+  return hola+'¿En qué le podemos ayudar hoy?'}
+function waUrl(o,txt){return 'https://wa.me/504'+o.tel+'?text='+encodeURIComponent(txt)}
+function render(){
+  var base=D.filter(function(o){return pasa(o,true)}), cnt={all:base.length,ren:0,ina:0,vip:0,cru:0};
+  base.forEach(function(o){if(o.seg.ren)cnt.ren++;if(o.seg.ina)cnt.ina++;if(o.seg.vip)cnt.vip++;if(o.seg.cru)cnt.cru++});
+  $('tabs').innerHTML=SEGS.map(function(s){return '<button class="tab'+(S.seg===s[0]?' on':'')+'" data-s="'+s[0]+'"><b>'+N(cnt[s[0]])+'</b><span>'+s[1]+'</span></button>'}).join('');
+  $('segHint').textContent=SEGS.filter(function(s){return s[0]===S.seg})[0][2];
+  CUR=(S.seg==='all'?base:base.filter(function(o){return o.seg[S.seg]})).sort(cmp);
+  var pages=Math.max(1,Math.ceil(CUR.length/PAGE));if(S.page>=pages)S.page=pages-1;
+  var sl=CUR.slice(S.page*PAGE,S.page*PAGE+PAGE), tot=0;CUR.forEach(function(o){tot+=o.venta||0});
+  $('cnt').textContent=N(CUR.length)+' clientes · '+L(tot)+' de compra acumulada';
+  $('tb').innerHTML=sl.length?sl.map(function(o){var g=GES[o.cli]||{};
+    return '<tr data-c="'+esc(o.cli)+'"><td><div class="nm">'+esc(o.nom)+'</div><div class="sub">'+(o.tel?telFmt(o.tel):'Sin celular válido')+' · '+esc(o.cli)+'</div></td>'+
+    '<td>'+fdate(o.ult)+'<div class="sub">'+hace(o.ult)+'</div></td>'+
+    '<td>'+(o.eqdesc?esc(o.eqdesc)+'<div class="sub">'+fdate(o.eqult)+' · '+L(o.eqprecio)+'</div>':'<span class="sub">Sin equipo</span>')+'</td>'+
+    '<td class="n">'+N(o.nf)+'</td><td class="n">'+L(o.venta)+'</td><td class="n">'+(o.ltv==null?'—':L(o.ltv))+'</td><td>'+esc(vname(o.vend))+'</td><td>'+chips(o)+'</td>'+
+    '<td>'+(g.e?'<span class="chip ok">'+gName(g.e)+'</span>':'<span class="sub">Pendiente</span>')+'</td>'+
+    '<td>'+(o.tel?'<a class="btn wa sm" target="_blank" rel="noopener" href="'+esc(waUrl(o,mensaje(o,S.seg)))+'" data-wa="1">WhatsApp</a>':'')+'</td></tr>'}).join('')
+    :'<tr><td colspan="10"><div class="empty">Ningún cliente cumple estos filtros.</div></td></tr>';
+  $('oK').value=S.sort;$('oD').value=String(S.dir);
+  $('pinfo').textContent='Página '+(S.page+1)+' de '+pages;
+  $('pPrev').disabled=S.page<=0;$('pNext').disabled=S.page>=pages-1;
+}
+function fillSelects(){
+  var vs={},cs={};D.forEach(function(o){if(o.vend)vs[o.vend]=(vs[o.vend]||0)+1;o.catsA.forEach(function(c){cs[c]=(cs[c]||0)+1})});
+  var vk=Object.keys(vs).sort(function(a,b){var x=VEND[a]&&VEND[a].a?0:1,y=VEND[b]&&VEND[b].a?0:1;return x-y||vs[b]-vs[a]});
+  $('fV').innerHTML='<option value="">Todos</option>'+vk.map(function(k){return '<option value="'+esc(k)+'">'+esc(vname(k))+(VEND[k]&&!VEND[k].a?' (inactivo)':'')+' · '+N(vs[k])+'</option>'}).join('');
+  $('fE').innerHTML='<option value="">Todos</option>'+ESTS.map(function(e){return '<option value="'+e[0]+'">'+e[1]+'</option>'}).join('');
+  $('fC').innerHTML='<option value="">Todas</option>'+Object.keys(cs).sort().map(function(k){return '<option value="'+esc(k)+'">'+esc(cap(k))+' · '+N(cs[k])+'</option>'}).join('');
+  $('fG').innerHTML='<option value="*">Todas</option>'+GEST.map(function(g){return '<option value="'+g[0]+'">'+g[1]+'</option>'}).join('');
+}
+
+/* ---------- ficha ---------- */
+var FO=null;
+function ficha(cod){var o=D.filter(function(x){return x.cli===cod})[0];if(!o)return;FO=o;var g=GES[o.cli]||{};
+  $('fN').textContent=o.nom;
+  $('fS').innerHTML='Código '+esc(o.cli)+(o.reg?' · Registrado el '+fdate(o.reg):'')+'<div style="margin-top:6px">'+chips(o)+'</div>';
+  var est=ESTS.filter(function(e){return e[0]===o.est})[0][1].split(' (')[0];
+  $('fB').innerHTML=
+  '<div class="rowb" style="margin-top:0">'+(o.tel?'<b style="font-size:17px">'+telFmt(o.tel)+'</b><button class="btn sm" id="fCopy">Copiar número</button>':'<span class="chip ina">Sin celular válido en A2</span>')+
+  (o.teldup>1?'<span class="chip cru">Número en '+o.teldup+' fichas</span>':'')+'</div>'+
+  '<div class="kp"><div><b>'+L(o.venta)+'</b><span>Compra acumulada</span></div><div><b>'+(o.ltv==null?'—':L(o.ltv))+'</b><span>LTV · margen acumulado</span></div>'+
+  '<div><b>'+(o.ltv==null||!o.venta?'—':pc(100*o.ltv/o.venta))+'</b><span>Margen sobre su compra</span></div>'+
+  '<div><b>'+N(o.nf)+'</b><span>Facturas</span></div><div><b>'+N(o.eq)+'</b><span>Equipos</span></div><div><b>'+L(o.venta12)+'</b><span>Últimos 12 meses</span></div>'+
+  '<div><b>'+fdate(o.ult)+'</b><span>Última compra · '+hace(o.ult)+'</span></div><div><b>'+est+'</b><span>Estado</span></div>'+
+  '<div><b>'+(LTVP&&o.ltv!=null?String(Math.round(o.ltv/LTVP*10)/10).replace('.',',')+'×':'—')+'</b><span>LTV frente al promedio ('+L(LTVP)+')</span></div></div>'+
+  '<div class="sec">Último equipo</div><div>'+(o.eqdesc?'<b>'+esc(o.eqdesc)+'</b> · '+L(o.eqprecio)+'<div class="sub">'+fdate(o.eqult)+' ('+hace(o.eqult)+') · '+esc(cap(o.eqcat||''))+'</div>':'<span class="sub">No ha comprado equipo.</span>')+
+  '<div class="sub" style="margin-top:4px">Accesorios: '+(o.acc>0?N(o.acc)+' unidades, último el '+fdate(o.accult):'nunca ha comprado')+' · Atendió: '+esc(vname(o.vend))+'</div></div>'+
+  (o.tel?'<div class="sec">Mensaje de WhatsApp</div><textarea id="fMsg">'+esc(mensaje(o,S.seg))+'</textarea>'+
+   '<div class="rowb"><a class="btn wa" id="fWa" target="_blank" rel="noopener" href="#">Abrir WhatsApp</a><select id="fTpl" class="btn sm"><option value="">Cambiar plantilla…</option><option value="ren">Renovación</option><option value="ina">Inactivo</option><option value="vip">VIP</option><option value="cru">Venta cruzada</option></select></div>':'')+
+  '<div class="sec">Gestión</div><div class="rowb" style="margin-top:0"><select id="fGe" class="btn">'+GEST.map(function(x){return '<option value="'+x[0]+'"'+((g.e||'')===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select>'+
+  '<input id="fNo" class="btn" style="flex:1;min-width:160px;cursor:text" placeholder="Nota (opcional)" value="'+esc(g.n||'')+'"></div>'+
+  '<div class="note" style="margin-top:4px">'+(g.d?'Actualizado el '+fdate(g.d)+(g.por?' por <b id="fPor"></b>':'')+'. ':'')+(GDB?'La gestión se guarda en la nube: se ve igual en todas las pantallas.':GOK?'La gestión se guarda solo en esta pantalla.':'Esta pantalla no permite guardar la gestión; se pierde al cerrar.')+(GERR?' '+GERR:'')+'</div>'+
+  '<div class="sec">Historial de compras</div><div id="fH" class="sub">'+(MODO==='vivo'?'Consultando A2…':'')+'</div>';
+  if(g.por)nombres([g.por]).then(function(n){if($('fPor'))$('fPor').textContent=n[g.por]||'alguien del equipo'});
+  var setWa=function(){if($('fWa'))$('fWa').href=waUrl(o,$('fMsg').value)};setWa();
+  if($('fMsg'))$('fMsg').addEventListener('input',setWa);
+  if($('fTpl'))$('fTpl').addEventListener('change',function(){if(this.value){var k=this.value,b=o.seg[k];o.seg[k]=true;$('fMsg').value=mensaje(o,k);o.seg[k]=b;setWa();this.value=''}});
+  if($('fCopy'))$('fCopy').addEventListener('click',function(){var b=this;try{navigator.clipboard.writeText(o.tel).then(function(){b.textContent='Copiado'})}catch(e){}});
+  if($('fWa'))$('fWa').addEventListener('click',function(){if(!(GES[o.cli]||{}).e){gSet(o.cli,{e:'con',n:$('fNo').value,d:iso(HOY)});$('fGe').value='con';render()}});
+  var sv=function(){gSet(o.cli,{e:$('fGe').value,n:$('fNo').value,d:iso(HOY)});render()};
+  $('fGe').addEventListener('change',sv);$('fNo').addEventListener('change',sv);
+  $('fx').classList.add('on');$('ov').classList.add('on');$('fx').setAttribute('aria-hidden','false');
+  if(MODO!=='vivo'){$('fH').innerHTML=histCopia(o.cli);return}
+  a2(sqlHist(o.cli),300).then(function(r){if(FO!==o)return;var h=rows(r);
+    $('fH').innerHTML=h.length?'<table class="hist"><thead><tr><th>Fecha</th><th>Producto</th><th class="n">Cant.</th><th class="n">Monto</th><th>Vendedor</th></tr></thead><tbody>'+
+      h.map(function(x){var dv=x.t===12;return '<tr'+(dv?' class="dev"':'')+'><td>'+fdate(x.f)+'</td><td>'+esc(x.descr)+(dv?' (devolución)':'')+'<div class="sub">Fact. '+esc(x.doc)+'</div></td><td class="n">'+N(x.q)+'</td><td class="n">'+(dv?'−':'')+L(x.monto)+'</td><td>'+esc(vname(x.vend))+'</td></tr>'}).join('')+'</tbody></table>'
+      :'Sin movimientos.'}).catch(function(e){if(FO===o)$('fH').innerHTML=histCopia(o.cli)+'<div class="note">'+esc(errMsg(e))+'</div>'});
+}
+function histCopia(cli){if(!H.length)return '<span class="sub">El historial no está en esta copia.</span>';
+  var g={},lst=(HX||indexar())[cli]||[];lst.forEach(function(x){var r=g[x.ym]||(g[x.ym]={ym:x.ym,f:0,v:0,m:0,vd:{}});r.f+=x.f;r.v+=x.v;r.m+=x.m;r.vd[vnameR(x.vend)]=1});
+  var a=Object.keys(g).sort().reverse().map(function(k){return g[k]});
+  return (a.length?'<table class="hist"><thead><tr><th>Mes</th><th class="n">Facturas</th><th class="n">Compra</th><th class="n">Margen</th><th>Vendedor</th></tr></thead><tbody>'+
+   a.map(function(r){return '<tr><td>'+mesTxt(r.ym)+'</td><td class="n">'+N(r.f)+'</td><td class="n">'+L(r.v)+'</td><td class="n">'+L(r.m)+'</td><td>'+esc(Object.keys(r.vd).join(', '))+'</td></tr>'}).join('')+'</tbody></table>':'Sin movimientos.')+
+   '<div class="note" style="margin-top:6px">Resumen por mes. El detalle de cada producto se ve en la computadora de la tienda, conectada a A2.</div>'}
+function iso(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function cerrar(){FO=null;$('fx').classList.remove('on');$('ov').classList.remove('on');$('fx').setAttribute('aria-hidden','true')}
+
+/* ---------- calidad de datos ---------- */
+var DAT=null;
+function fila(n,a,b,nota){var p=pct(a,b);return '<tr><td>'+n+(nota?'<div class="sub">'+nota+'</div>':'')+'</td><td class="n">'+N(a)+'</td><td class="n"><b>'+String(p).replace('.',',')+'%</b></td><td><div class="meter"><i style="width:'+p+'%"></i></div></td></tr>'}
+function datos(){vista('vDatos');
+  if(DAT){pintaDatos();return}
+  $('datos').innerHTML='<div class="empty">'+(CALC?'Calculando CAC, retención y LTV con A2… la primera vez tarda uno o dos minutos.':
+    'Esta copia todavía no trae estos datos. Ábrela en la computadora de la tienda para generarlos.')+'</div>'}
+function pintaDatos(){if(!DAT.f||!DAT.m){$('datos').innerHTML='<div id="kpi"></div>';pintaKpi();return}
+  var f=DAT.f,m={real:{},fin:{},gen:{},ope:{}};DAT.m.forEach(function(x){m[x.tipo]=x});
+  var T=[['real','Clientes con nombre','var(--acc)'],['fin','Financieras','var(--blue)'],['gen','Consumidor final','var(--warn)'],['ope','Operadores y comisiones','var(--mut)']];
+  function bloque(tit,k,fmt,sub){var tot=0;T.forEach(function(t){tot+=Math.max(0,m[t[0]][k]||0)});
+    return '<div style="margin-top:14px"><b>'+tit+'</b> <span class="sub">'+sub+'</span><div class="stack">'+T.map(function(t){return '<i style="width:'+pct(Math.max(0,m[t[0]][k]||0),tot)+'%;background:'+t[2]+'"></i>'}).join('')+'</div>'+
+    '<div class="lg">'+T.map(function(t){var v=Math.max(0,m[t[0]][k]||0);return v?'<span><i style="background:'+t[2]+'"></i>'+t[1]+': <b style="color:var(--ink)">'+String(pct(v,tot)).replace('.',',')+'%</b> ('+fmt(v)+')</span>':''}).join('')+'</div></div>'}
+  var contactables=D.filter(function(o){return o.tel}).length;
+  $('datos').innerHTML='<div class="grid2"><div class="card pad"><h3>Ficha de clientes en A2</h3><div class="sub">'+N(f.total)+' fichas en la tabla Sclientes</div>'+
+   '<table style="margin-top:8px"><tbody>'+fila('Teléfono lleno',f.con_tel,f.total)+fila('Celular válido para WhatsApp',f.tel_movil,f.total,'8 dígitos que empiezan en 3, 7, 8 o 9')+
+   fila('Celulares distintos',f.tel_unicos,f.total,'El resto son números repetidos en varias fichas')+fila('Correo',f.con_email,f.total)+
+   fila('Identidad o RTN',f.con_id,f.total)+fila('Fecha de registro',f.con_fecha,f.total,'A2 la guarda en el campo de fecha de nacimiento')+fila('Vendedor asignado',f.con_vend,f.total)+'</tbody></table>'+
+   '<p class="note">Dirección, límite de crédito y saldo existen en A2 pero el conector no los puede leer.</p></div>'+
+   '<div class="card pad"><h3>A quién se le facturó en los últimos 12 meses</h3><div class="sub">Sin E-PIN ni comisiones en los montos</div>'+
+   bloque('Equipos','equipos',function(v){return N(v)+' uds'},'celulares, tablets y computadoras')+bloque('Venta de producto','venta',L,'sin ISV')+
+   bloque('Accesorios','accesorios',L,'sin ISV')+bloque('Facturas','facturas',N,'todas, incluidas recargas')+
+   '<p class="note" style="margin-top:14px">Lo facturado a financieras y a Consumidor final no deja nombre ni teléfono del comprador. De los clientes con nombre, <b>'+N(contactables)+'</b> de '+N(D.length)+' tienen celular válido.</p></div></div>';
+  $('datos').insertAdjacentHTML('beforeend','<div id="kpi"></div>');pintaKpi();
+}
+function pc(x){return x==null?'—':String(Math.round(x*10)/10).replace('.',',')+'%'}
+function caja(h){return '<div class="card pad" style="margin-top:12px">'+h+'</div>'}
+function pintaKpi(){var b=$('kpi');if(!b||!DAT)return;
+  if(!DAT.c){b.innerHTML=caja('<div class="empty">'+esc(DAT.kerr||'Faltan los datos de CAC, retención y LTV.')+'</div>');return}
+  b.innerHTML=cacCard()+retCard()+cohCard()+(DAT.kerr?caja('<div class="note">Algunas consultas fallaron: '+esc(DAT.kerr)+'</div>'):'')}
+function ltvAnio(y){var c=null,ref=null;(DAT.c||[]).forEach(function(r){if(r.m24!=null){ref=r;if(+r.cohorte===y)c=r}});return c?{v:c.m24,y:y,propio:true}:(ref?{v:ref.m24,y:+ref.cohorte,propio:false}:null)}
+function cacCard(){
+  var nu={};(DAT.n||[]).forEach(function(x){nu[x.anio]=x.clientes_nuevos});var ast=null;
+  var filas=[2023,2024,2025,2026].map(function(y){var g=META[y],n=nu[y],cac=(y!==2023&&g&&n)?g/n:null,lt=cac?ltvAnio(y):null;
+    if(lt&&!lt.propio)ast=lt.y;
+    return '<tr><td>'+y+(y===2023?'<div class="sub">Solo nov y dic: Meta no entrega más historia</div>':y===2026?'<div class="sub">Hasta el 15 de nov</div>':'')+'</td><td class="n">'+L(g)+'</td><td class="n">'+N(n)+'</td><td class="n"><b>'+(cac==null?'—':L(cac))+'</b></td>'+
+     '<td class="n">'+(lt?L(lt.v)+(lt.propio?'':' *'):'—')+'</td><td class="n"><b>'+(lt?String(Math.round(lt.v/cac*10)/10).replace('.',',')+'×':'—')+'</b></td><td class="n">'+(lt?pc(300*cac/lt.v):'—')+'</td></tr>'}).join('');
+  return caja('<h3>CAC y LTV ÷ CAC (Meta Ads)</h3><div class="sub">CAC = inversión en pauta ÷ clientes nuevos (primera factura del año)</div>'+
+   '<div class="tw"><table style="margin-top:8px"><thead><tr><th>Año</th><th class="n">Inversión Meta</th><th class="n">Clientes nuevos</th><th class="n">CAC</th><th class="n">LTV 24 m (margen)</th><th class="n">LTV ÷ CAC</th><th class="n">Meta debe traer al menos</th></tr></thead><tbody>'+filas+'</tbody></table></div>'+
+   '<p class="note" style="margin-top:10px">Es un CAC mixto: toda la pauta se reparte entre todos los clientes nuevos. Si solo una parte de los nuevos llegó por Meta, el CAC de esos clientes es <b>mayor</b>. La última columna dice qué porcentaje de los clientes nuevos tendría que venir de Meta para que LTV ÷ CAC no baje de 3. '+
+   (ast?'* Usa el LTV de la cohorte '+ast+': las más recientes aún no cumplen 24 meses. ':'')+
+   'Los compradores a crédito no cuentan como nuevos porque A2 factura a la financiera. La inversión está fija en la app: actualízala cada año desde Meta Ads.</p>')}
+function retCard(){
+  var f=(DAT.r||[]).map(function(r){var ret=r.activos_ant?100*r.retenidos/r.activos_ant:null;
+    return '<tr><td>'+fdate(r.desde)+' – '+fdate(r.hasta)+'</td><td class="n">'+N(r.activos)+'</td><td class="n">'+N(r.nuevos)+'</td><td class="n">'+N(r.retenidos)+'</td><td class="n">'+N(r.reactivados)+'</td><td class="n"><b>'+pc(ret)+'</b></td><td class="n">'+pc(ret==null?null:100-ret)+'</td></tr>'}).join('');
+  return caja('<h3>Retención y churn anual</h3><div class="sub">Clientes con nombre que compraron en cada periodo de 12 meses</div>'+
+   '<div class="tw"><table style="margin-top:8px"><thead><tr><th>Periodo</th><th class="n">Activos</th><th class="n">Nuevos</th><th class="n">Retenidos</th><th class="n">Reactivados</th><th class="n">Retención</th><th class="n">Churn</th></tr></thead><tbody>'+f+'</tbody></table></div>'+
+   '<p class="note" style="margin-top:10px">Retenidos = también compraron en los 12 meses anteriores. Reactivados = volvieron después de un año o más sin comprar. Retención = retenidos ÷ activos del periodo anterior; churn = 100% − retención. '+
+   'En celulares el cliente cambia de equipo cada 1 a 2 años, así que el churn anual siempre sale alto: la recompra a 24 y 36 meses (abajo) mide mejor la lealtad. Los “nuevos” de los periodos más viejos están inflados porque A2 empieza en agosto de 2020.</p>')}
+function cohCard(){
+  var f=(DAT.c||[]).map(function(r){return '<tr><td>'+r.cohorte+'</td><td class="n">'+N(r.clientes)+'</td><td class="n">'+pc(r.rec12)+'</td><td class="n">'+pc(r.rec24)+'</td><td class="n">'+pc(r.rec36)+'</td>'+
+    '<td class="n">'+L(r.m0)+'</td><td class="n">'+(r.m12==null?'—':L(r.m12))+'</td><td class="n"><b>'+(r.m24==null?'—':L(r.m24))+'</b></td><td class="n">'+(r.m36==null?'—':L(r.m36))+'</td><td class="n">'+(r.v24==null?'—':L(r.v24))+'</td></tr>'}).join('');
+  return caja('<h3>Recompra y LTV por cohorte</h3><div class="sub">Cohorte = año de la primera compra · LTV = margen bruto acumulado por cliente (venta sin ISV − costo de A2)</div>'+
+   '<div class="tw"><table style="margin-top:8px"><thead><tr><th>Cohorte</th><th class="n">Clientes</th><th class="n">Recompra 12 m</th><th class="n">24 m</th><th class="n">36 m</th><th class="n">Margen 1.ª compra</th><th class="n">LTV 12 m</th><th class="n">LTV 24 m</th><th class="n">LTV 36 m</th><th class="n">Venta 24 m</th></tr></thead><tbody>'+f+'</tbody></table></div>'+
+   '<p class="note" style="margin-top:10px">Recompra = volvió a comprar otro día dentro del plazo. Cada plazo solo cuenta a los clientes que ya lo cumplieron; “—” = la cohorte aún no llega. Solo cuenta clientes con nombre: los compradores a crédito no aparecen porque A2 factura a la financiera. La cohorte 2020 se omite porque A2 empieza en agosto de 2020.</p>')}
+
+/* ---------- descargas ---------- */
+function csvTxt(rs){return rs.map(function(r){return r.map(function(v){if(v==null)return '';var t=String(v);return /[",\r\n;]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t}).join(',')}).join('\r\n')}
+function tsvTxt(rs){return rs.map(function(r){return r.map(function(v){return String(v==null?'':v).replace(/[\t\r\n]+/g,' ')}).join('\t')}).join('\n')}
+var DLP=null;
+function getDl(){if(!DLP)DLP=(window.claude&&typeof window.claude.use==='function')?Promise.resolve(window.claude.use('downloads')).catch(function(){return null}):Promise.resolve(null);return DLP}
+async function descargar(nombre,rs,btn){var orig=btn.getAttribute('data-t')||btn.textContent;btn.setAttribute('data-t',orig);
+  var fin=function(t){btn.textContent=t;setTimeout(function(){btn.textContent=orig},2800)};
+  if(rs.length<2){fin('No hay filas para descargar');return}
+  var dl=await getDl();
+  if(dl){try{await dl.save({filename:nombre,data:'﻿'+csvTxt(rs)});fin('Descargado');return}
+    catch(e){var c=e&&e.code;if(c==='declined'){fin('Descarga cancelada');return}if(c==='rate_limited'){fin('Espera un momento y vuelve a intentar');return}}}
+  try{await navigator.clipboard.writeText(tsvTxt(rs));fin('Aquí no se puede descargar: copiado para pegar en Excel')}catch(e){fin('No se pudo descargar aquí')}}
+function segTxt(o){var sg=[];if(o.seg.ren)sg.push('Renovación');if(o.seg.ina)sg.push('Inactivo');if(o.seg.vip)sg.push('VIP');if(o.seg.cru)sg.push('Venta cruzada');return sg.join(' | ')}
+function filasLista(){var out=[['Código','Nombre','Celular','Primera compra','Última compra','Facturas','Compra acumulada (L)','LTV margen (L)','Compra últimos 12 meses (L)','Equipos','Último equipo','Fecha último equipo','Vendedor','Estado','Segmentos','Gestión','Gestionado por','Fecha de gestión','Nota']];
+  CUR.forEach(function(o){var g=GES[o.cli]||{},est=ESTS.filter(function(e){return e[0]===o.est})[0][1].split(' (')[0];
+    out.push([o.cli,o.nom,o.tel?'504'+o.tel:'',o.pri,o.ult,o.nf,o.venta,o.ltv,o.venta12,o.eq,o.eqdesc,o.eqult,vname(o.vend),est,segTxt(o),gName(g.e),g.por?(NOMS[g.por]||''):'',g.d||'',g.n||''])});
+  return out}
+
+/* ---------- reportes ---------- */
+var R={g:'vend',d1:'',d2:'',v:'',t:'',q:'',sort:'v',dir:-1,m0:'',m1:''}, HX=null, BYC=null;
+var RG=[['vend','Vendedor'],['cli','Cliente'],['mes','Mes'],['anio','Año'],['vendmes','Vendedor y mes'],['vendanio','Vendedor y año'],['tipo','Tipo de cliente']];
+var TIPOS={real:'Clientes con nombre',fin:'Financieras',gen:'Consumidor final',ope:'Operadores y comisiones'};
+var MESES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+var MET=[['f','Facturas',N,1],['cl','Clientes con nombre',N,1],['v','Venta',L,1],['ve','Venta equipos',L,1],['ue','Equipos (uds)',N,1],['va','Venta accesorios',L,1],['ua','Accesorios (uds)',N,0],
+ ['ot','Otros (chips, E-PIN, servicios)',L,1],['m','Margen',L,1],['mp','Margen %',function(v){return pc(v)},1],['tk','Ticket promedio',L,1]];
+function mesTxt(ym){if(!ym)return '—';var p=String(ym).split('-');return MESES[+p[1]-1]+' '+p[0]}
+function indexar(){HX={};H.forEach(function(x){(HX[x.cli]=HX[x.cli]||[]).push(x)});return HX}
+function byCli(){if(!BYC){BYC={};D.forEach(function(o){BYC[o.cli]=o})}return BYC}
+function nomCli(cli,nm){var o=byCli()[cli];return o?o.nom:(nm||cli)}
+function vnameR(k){return k?vname(k):'Sin vendedor'}
+function colsG(){return {vend:['Vendedor'],cli:['Código','Cliente','Tipo','Celular'],mes:['Mes'],anio:['Año'],vendmes:['Vendedor','Mes'],vendanio:['Vendedor','Año'],tipo:['Tipo de cliente']}[R.g]}
+function fillRep(){
+  var ms={},vs={};H.forEach(function(x){ms[x.ym]=1;vs[x.vend]=(vs[x.vend]||0)+x.v});
+  var ml=Object.keys(ms).sort();R.m0=ml[0]||'';R.m1=ml[ml.length-1]||'';
+  if(!R.d1||!ms[R.d1]){var y=String(new Date().getFullYear())+'-01';R.d1=ml.filter(function(m){return m>=y})[0]||R.m0}
+  if(!R.d2||!ms[R.d2])R.d2=R.m1;
+  var op=ml.map(function(m){return '<option value="'+m+'">'+mesTxt(m)+'</option>'}).join('');
+  $('rD1').innerHTML=op;$('rD2').innerHTML=op;$('rD1').value=R.d1;$('rD2').value=R.d2;
+  $('rG').innerHTML=RG.map(function(g){return '<option value="'+g[0]+'">'+g[1]+'</option>'}).join('');$('rG').value=R.g;
+  $('rV').innerHTML='<option value="">Todos</option>'+Object.keys(vs).sort(function(a,b){return vs[b]-vs[a]}).map(function(k){return '<option value="'+esc(k)+'">'+esc(vnameR(k))+'</option>'}).join('');$('rV').value=R.v;
+  $('rT').innerHTML='<option value="">Todos</option>'+Object.keys(TIPOS).map(function(k){return '<option value="'+k+'">'+TIPOS[k]+'</option>'}).join('');$('rT').value=R.t}
+function etiqueta(r){var k=r.k,x=r.x,p;
+  switch(R.g){
+   case 'vend':r.sk=vnameR(k);r.lab=r.labc=[vnameR(k)];break;
+   case 'cli':var o=byCli()[k],nm=nomCli(k,x.nm);r.sk=nm;r.lab=[k,nm,TIPOS[x.tp]||'',o&&o.tel?telFmt(o.tel):''];r.labc=[k,nm,TIPOS[x.tp]||'',o&&o.tel?'504'+o.tel:''];break;
+   case 'mes':r.sk=k;r.lab=[mesTxt(k)];r.labc=[k];break;
+   case 'anio':r.sk=k;r.lab=r.labc=[k];break;
+   case 'vendmes':case 'vendanio':p=k.split('|');r.sk=vnameR(p[0])+'|'+p[1];r.lab=[vnameR(p[0]),R.g==='vendmes'?mesTxt(p[1]):p[1]];r.labc=[vnameR(p[0]),p[1]];break;
+   default:r.sk=k;r.lab=r.labc=[TIPOS[k]||k]}}
+function reporte(){
+  var q=R.q.toLowerCase(),g={},by=byCli(),todos={};
+  H.forEach(function(x){
+    if(R.d1&&x.ym<R.d1)return;if(R.d2&&x.ym>R.d2)return;if(R.v&&x.vend!==R.v)return;if(R.t&&x.tp!==R.t)return;
+    if(q){var o=by[x.cli];if((x.cli+' '+(o?o.nom:(x.nm||''))).toLowerCase().indexOf(q)<0)return}
+    var y=x.ym.slice(0,4),k=R.g==='vend'?x.vend:R.g==='cli'?x.cli:R.g==='mes'?x.ym:R.g==='anio'?y:R.g==='vendmes'?x.vend+'|'+x.ym:R.g==='vendanio'?x.vend+'|'+y:x.tp;
+    var r=g[k]||(g[k]={k:k,f:0,v:0,m:0,ve:0,ue:0,va:0,ua:0,cs:{},x:x});
+    r.f+=x.f;r.v+=x.v;r.m+=x.m;r.ve+=x.ve;r.ue+=x.ue;r.va+=x.va;r.ua+=x.ua;if(x.tp==='real'){r.cs[x.cli]=1;todos[x.cli]=1}});
+  var rs=Object.keys(g).map(function(k){var r=g[k];r.cl=Object.keys(r.cs).length;r.ot=r.v-r.ve-r.va;r.mp=r.v?100*r.m/r.v:null;r.tk=r.f?r.v/r.f:null;etiqueta(r);return r});
+  var t={f:0,v:0,m:0,ve:0,ue:0,va:0,ua:0};rs.forEach(function(r){for(var c in t)t[c]+=r[c]});
+  t.cl=Object.keys(todos).length;t.ot=t.v-t.ve-t.va;t.mp=t.v?100*t.m/t.v:null;t.tk=t.f?t.v/t.f:null;
+  var key=R.sort;rs.sort(function(a,b){var x=key==='k'?a.sk:a[key],y=key==='k'?b.sk:b[key];if(x==null)return 1;if(y==null)return -1;return (x<y?-1:x>y?1:0)*R.dir});
+  return {rows:rs,tot:t}}
+function metR(tabla){return MET.filter(function(m){return (!tabla||m[3])&&!(R.g==='cli'&&m[0]==='cl')})}
+function pintaRep(){
+  if(!H.length){$('rH').innerHTML='';$('rCnt').textContent='';
+    $('rB').innerHTML='<tr><td><div class="empty">'+(CALC?'Calculando el resumen de ventas con A2… la primera vez tarda uno o dos minutos.':'Esta copia todavía no trae el resumen de ventas. Ábrela en la computadora de la tienda para generarlo.')+'</div></td></tr>';return}
+  var r=reporte(),cg=colsG(),mt=metR(true),MAX=500,fl=function(k){return R.sort===k?(R.dir>0?' ↑':' ↓'):''};
+  $('rH').innerHTML='<tr>'+cg.map(function(c,i){return '<th data-k="k">'+c+(i===0?fl('k'):'')+'</th>'}).join('')+mt.map(function(m){return '<th class="n" data-k="'+m[0]+'">'+m[1]+fl(m[0])+'</th>'}).join('')+'</tr>';
+  var fila=function(lab,o,cls){return '<tr'+(cls?' class="'+cls+'"':'')+'>'+lab.map(function(c){return '<td>'+esc(c)+'</td>'}).join('')+mt.map(function(m){var v=o[m[0]];return '<td class="n">'+(v==null?'—':m[2](v))+'</td>'}).join('')+'</tr>'};
+  $('rB').innerHTML=r.rows.length?fila(cg.map(function(c,i){return i===0?'Total':''}),r.tot,'tot')+r.rows.slice(0,MAX).map(function(x){return fila(x.lab,x)}).join('')
+    :'<tr><td colspan="'+(cg.length+mt.length)+'"><div class="empty">No hay ventas con estos filtros.</div></td></tr>';
+  $('rCnt').textContent=N(r.rows.length)+' filas · de '+mesTxt(R.d1)+' a '+mesTxt(R.d2)+(r.rows.length>MAX?' · se muestran '+MAX+'; la descarga trae todas':'')}
+function filasRep(r){var cg=colsG(),mt=metR(false),num=function(v){return v==null?'':Math.round(v*10)/10};
+  var out=[cg.concat(mt.map(function(m){return m[1]+(m[2]===L?' (L)':'')}))];
+  r.rows.forEach(function(x){out.push(x.labc.concat(mt.map(function(m){return num(x[m[0]])})))});
+  out.push(cg.map(function(c,i){return i===0?'Total':''}).concat(mt.map(function(m){return num(r.tot[m[0]])})));
+  return out}
+function vista(id){['vLeads','vDatos','vRep'].forEach(function(v){$(v).style.display=v===id?'':'none'})}
+
+/* ---------- copia compartida para otras pantallas ---------- */
+var DBP=null, MODO='', SNAP={at:null,estado:'',err:''}, RAWC=null, RAWH=null, RAWV=null, H=[], BG=null, CALC='', CALCERR='', VIVO='', A2AT=null, A2ERR=null, LTVP=0, PIEZA=240000;
+function getDb(){if(!DBP)DBP=(window.claude&&typeof window.claude.use==='function')?Promise.resolve(window.claude.use('db')).catch(function(){return null}):Promise.resolve(null);return DBP}
+function conTiempo(p,ms,msg){return new Promise(function(ok,ko){var t=setTimeout(function(){var e=new Error(msg||'Tiempo agotado.');e.code='timeout';ko(e)},ms);p.then(function(v){clearTimeout(t);ok(v)},function(e){clearTimeout(t);ko(e)})})}
+async function gzB64(str){if(typeof CompressionStream==='undefined'||typeof Response==='undefined')return null;
+  try{var buf=await new Response(new Response(str).body.pipeThrough(new CompressionStream('gzip'))).arrayBuffer(),u8=new Uint8Array(buf),t='';
+    for(var i=0;i<u8.length;i+=32768)t+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));return btoa(t)}catch(e){return null}}
+async function unB64(b){var bin=atob(b),u8=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+  return await new Response(new Response(u8).body.pipeThrough(new DecompressionStream('gzip'))).text()}
+async function guardarCopia(){
+  var db=await getDb();if(!db||!RAWC){SNAP.estado='sin';pintaEstado();return}
+  SNAP.estado='guardando';pintaEstado();
+  try{var at=new Date().toISOString(),payload=JSON.stringify({v:1,at:at,c:RAWC,h:RAWH,vend:RAWV,dat:DAT});
+    var enc='gz',txt=await gzB64(payload);if(txt==null){enc='json';txt=payload}
+    var old=await db.doc('snap/meta').get(),o=old.exists?JSON.parse(JSON.stringify(old.data())):null;
+    var tam=enc==='gz'?PIEZA:90000,gen=Date.now().toString(36),n=Math.ceil(txt.length/tam);
+    for(var i=0;i<n;i++)await db.doc('snap/p'+gen+'_'+i).set({d:txt.slice(i*tam,(i+1)*tam)});
+    await db.doc('snap/meta').set({v:1,gen:gen,n:n,enc:enc,at:at,clientes:RAWC.filas.length,hechos:RAWH?RAWH.filas.length:0,largo:txt.length});
+    if(o&&o.gen&&o.gen!==gen)for(var j=0;j<(o.n||0);j++){try{await db.doc('snap/p'+o.gen+'_'+j).delete()}catch(e){}}
+    SNAP.estado='ok';SNAP.at=at;SNAP.err=''}
+  catch(e){SNAP.estado='error';var c=e&&e.code;SNAP.err=c==='invalid_argument'?'La base de datos rechazó la copia: ábrela con la cuenta del dueño de la app.':c==='quota_exceeded'?'La base de datos de la app está llena.':'No se pudo guardar la copia para otras pantallas.'}
+  pintaEstado()}
+async function leerCopia(avance){
+  var db=await getDb();if(!db)return null;
+  var m=await conTiempo(db.doc('snap/meta').get(),15000,'La copia guardada no respondió.');if(!m.exists)return null;
+  var meta=m.data(),txt='';
+  for(var i=0;i<meta.n;i++){if(avance)avance(i,meta.n);
+    var p=await conTiempo(db.doc('snap/p'+meta.gen+'_'+i).get(),20000,'La copia guardada no respondió.');
+    if(!p.exists)throw new Error('La copia se está reemplazando por una nueva. Intenta de nuevo en un minuto.');txt+=p.data().d}
+  var o=JSON.parse(meta.enc==='gz'?await unB64(txt):txt);o.meta=meta;return o}
+
+/* ---------- carga ---------- */
+function prog(p,m){$('lbar').style.width=p+'%';if(m)$('lmsg').textContent=m}
+function setVend(r){RAWV=r;VEND={};if(r)rows(r).forEach(function(x){VEND[x.k]={n:String(x.n||'').replace(/\s+/g,' ').split(' ').map(cap).join(' '),a:!!x.a}})}
+function aplicarClientes(r){RAWC=r;D=rows(r).map(prep);BYC=null;var s=0,n=0;D.forEach(function(o){if(o.ltv!=null){s+=o.ltv;n++}});LTVP=n?s/n:0;fillSelects()}
+function aplicarHechos(r){RAWH=r;H=r?rows(r):[];HX=null;if(H.length)fillRep()}
+function aplicarCopia(c){setVend(c.vend);aplicarClientes(c.c);aplicarHechos(c.h);DAT=c.dat||null;MODO='copia';SNAP.at=c.at;SNAP.estado='ok'}
+function fdt(d){if(!(d instanceof Date)||isNaN(d))return '—';return fdate(iso(d))+' a las '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
+function pintaEstado(){if($('app').style.display==='none')return;
+  var t=N(D.length)+' clientes con compra · '+(MODO==='vivo'?'datos de A2 en vivo, leídos el '+fdt(A2AT):'copia guardada el '+fdt(new Date(SNAP.at))),pl='';
+  if(VIVO)pl='<span class="pill warn">'+esc(VIVO)+'</span>';
+  else if(CALC)pl='<span class="pill warn">'+esc(CALC)+'</span>';
+  else if(SNAP.estado==='guardando')pl='<span class="pill warn">Guardando copia para otras pantallas…</span>';
+  else if(SNAP.estado==='error')pl='<span class="pill bad">'+esc(SNAP.err)+'</span>';
+  else if(CALCERR)pl='<span class="pill bad">'+esc(CALCERR)+'</span>';
+  else if(MODO==='vivo'&&SNAP.estado==='ok')pl='<span class="pill ok">Copia para otras pantallas al día</span>';
+  $('stamp').innerHTML=esc(t)+pl;
+  var av='';
+  if(MODO==='copia'&&!VIVO){var dias=SNAP.at?(Date.now()-new Date(SNAP.at))/864e5:0;
+    av='Esta pantalla no está conectada a A2: muestra la copia que guardó la computadora de la tienda el '+fdt(new Date(SNAP.at))+'.'+
+      (dias>=1.5?' Tiene '+Math.floor(dias)+' días: ábrela en la computadora de la tienda para actualizarla.':'')}
+  $('aviso').textContent=av;$('aviso').style.display=av?'':'none';
+  $('avisoG').textContent=GERR;$('avisoG').style.display=GERR?'':'none';
+  $('bRef').textContent=MODO==='vivo'?'Actualizar desde A2':'Actualizar'}
+function mostrarApp(){$('load').style.display='none';$('app').style.display='';render();pintaEstado()}
+function falla(m){$('app').style.display='none';$('load').style.display='';$('err').textContent=m;$('err').style.display='block';$('retry').style.display='';$('lmsg').textContent='No se pudieron cargar los datos'}
+async function sinDatos(cerr){var db=await getDb();
+  if(!db)return 'Abre esta app con tu cuenta de Claude para ver los datos.';
+  if(cerr)return String(cerr.message||cerr);
+  return 'Todavía no hay una copia guardada. Ábrela una vez en la app Claude de la computadora de la tienda: al leer A2 guarda una copia que después se ve desde cualquier pantalla.'}
+async function iniciar(){
+  $('err').style.display='none';$('retry').style.display='none';$('lsub').textContent='';prog(5,'Buscando los datos…');
+  var copia=null,cerr=null;
+  try{copia=await leerCopia(function(i,n){prog(10+Math.round(70*i/n),'Leyendo la copia guardada… '+(i+1)+' de '+n)})}catch(e){cerr=e}
+  if(copia){aplicarCopia(copia);gLoad();mostrarApp()}
+  var m=await getMcp();
+  if(!m){if(!copia)falla(await sinDatos(cerr));else pintaEstado();return}
+  try{await cargarVivo(!!copia)}
+  catch(e){A2ERR=e;VIVO='';if(!copia)falla(errMsg(e)+'\n\n'+await sinDatos(cerr));else pintaEstado()}}
+async function cargarVivo(sil){
+  var paso=function(p,t){if(sil){VIVO='Actualizando desde A2: '+t;pintaEstado()}else prog(p,'Leyendo A2: '+t)};
+  if(!sil)$('lsub').textContent='La primera carga tarda más porque A2 copia las tablas.';
+  paso(8,'conectando…');
+  var v=await (sil?conTiempo(a2(SQL_VEND,100),60000,'A2 no respondió.'):a2(SQL_VEND,100));
+  var filas=[],cols=null,off=0;
+  for(;;){var r=await a2(sqlClientes(off),LOTE);cols=r.columnas;filas=filas.concat(r.filas);off+=LOTE;
+    paso(Math.min(92,12+off/LOTE*15),'clientes '+N(filas.length));if(r.filas.length<LOTE||off>200000)break}
+  setVend({columnas:v.columnas,filas:v.filas});aplicarClientes({columnas:cols,filas:filas});
+  MODO='vivo';A2AT=new Date();A2ERR=null;VIVO='';gLoad();
+  if($('app').style.display==='none')mostrarApp();else{render();pintaEstado()}
+  BG=calcularResto();return true}
+async function calcularResto(){
+  CALCERR='';
+  try{CALC='Calculando reportes y LTV con A2…';pintaEstado();
+    var filas=[],cols=null,off=0;
+    for(;;){var r=await a2(sqlHechos(off),LOTE);cols=r.columnas;filas=filas.concat(r.filas);off+=LOTE;if(r.filas.length<LOTE||off>400000)break}
+    aplicarHechos({columnas:cols,filas:filas});
+    var d={},err=[],qs=[['f',SQL_LLENADO,5,1],['m',SQL_MEZCLA,10],['n',SQL_NUEVOS,10],['r',SQL_RET,10],['c',SQL_COH,20]];
+    for(var i=0;i<qs.length;i++){try{var rr=rows(await a2(qs[i][1],qs[i][2]));d[qs[i][0]]=qs[i][3]?rr[0]:rr}catch(e){err.push(errMsg(e))}}
+    d.kerr=err.join(' ');DAT=d}
+  catch(e){CALCERR='No se pudieron calcular los reportes: '+errMsg(e)}
+  CALC='';pintaEstado();refrescarVistas();
+  await guardarCopia()}
+function refrescarVistas(){if($('vDatos').style.display!=='none')datos();if($('vRep').style.display!=='none')pintaRep()}
+async function actualizar(){if(VIVO||CALC)return;
+  var m=await getMcp();
+  if(m){try{await cargarVivo(true);return}catch(e){A2ERR=e;VIVO=''}}
+  try{var c=await leerCopia();if(c&&c.at!==SNAP.at){aplicarCopia(c);render();refrescarVistas()}}catch(e){}
+  pintaEstado()}
+
+/* ---------- eventos ---------- */
+function bind(id,ev,fn){$(id).addEventListener(ev,fn)}
+bind('tabs','click',function(e){var b=e.target.closest('.tab');if(b){S.seg=b.getAttribute('data-s');S.page=0;render()}});
+bind('tb','click',function(e){if(e.target.closest('[data-wa]')){var tr0=e.target.closest('tr'),c0=tr0.getAttribute('data-c');if(!(GES[c0]||{}).e){gSet(c0,{e:'con',n:(GES[c0]||{}).n||'',d:iso(HOY)});setTimeout(render,50)}return}
+  var tr=e.target.closest('tr[data-c]');if(tr)ficha(tr.getAttribute('data-c'))});
+$('tHead').addEventListener('click',function(e){var th=e.target.closest('th[data-k]');if(!th)return;var k=th.getAttribute('data-k');
+  if(S.sort===k)S.dir=-S.dir;else{S.sort=k;S.dir=(k==='nom'||k==='vend'||k==='ges')?1:-1}S.page=0;render()});
+var tq;bind('q','input',function(){var v=this.value;clearTimeout(tq);tq=setTimeout(function(){S.q=v.trim();S.page=0;render()},180)});
+[['fV','v'],['fE','e'],['fC','c'],['fD1','d1'],['fD2','d2'],['fG','g']].forEach(function(p){bind(p[0],'change',function(){S[p[1]]=this.value;S.page=0;render()})});
+[['nK1','n1','k'],['nO1','n1','o'],['nV1','n1','v'],['nK2','n2','k'],['nO2','n2','o'],['nV2','n2','v']].forEach(function(p){var h=function(){S[p[1]][p[2]]=this.value;S.page=0;render()};bind(p[0],'input',h);bind(p[0],'change',h)});
+bind('oK','change',function(){S.sort=this.value;S.page=0;render()});bind('oD','change',function(){S.dir=+this.value;S.page=0;render()});
+bind('fW','change',function(){S.w=this.checked;S.page=0;render()});
+bind('bClr','click',function(){S.q=S.v=S.e=S.c=S.d1=S.d2='';S.g='*';S.w=true;S.n1={k:'',o:'>=',v:''};S.n2={k:'',o:'>=',v:''};S.page=0;['q','fV','fE','fC','fD1','fD2','nV1','nV2'].forEach(function(i){$(i).value=''});['nK1','nK2'].forEach(function(i){$(i).value=''});['nO1','nO2'].forEach(function(i){$(i).value='>='});$('fG').value='*';$('fW').checked=true;render()});
+bind('pPrev','click',function(){S.page--;render()});bind('pNext','click',function(){S.page++;render()});
+bind('fX','click',cerrar);bind('ov','click',cerrar);document.addEventListener('keydown',function(e){if(e.key==='Escape')cerrar()});
+bind('bDatos','click',datos);bind('bBack','click',function(){vista('vLeads')});bind('bBack2','click',function(){vista('vLeads')});
+bind('bRep','click',function(){vista('vRep');pintaRep()});
+bind('bCsv','click',async function(){var b=this;await nombres(CUR.map(function(o){return (GES[o.cli]||{}).por}));descargar('leads-digimax-'+S.seg+'-'+iso(new Date())+'.csv',filasLista(),b)});
+bind('rCsv','click',function(){descargar('reporte-digimax-'+R.g+'-'+(R.d1||'inicio')+'-a-'+(R.d2||'hoy')+'.csv',filasRep(reporte()),this)});
+[['rG','g'],['rD1','d1'],['rD2','d2'],['rV','v'],['rT','t']].forEach(function(p){bind(p[0],'change',function(){R[p[1]]=this.value;if(p[1]==='g'){R.sort=(R.g==='mes'||R.g==='anio'||R.g==='vendmes'||R.g==='vendanio')?'k':'v';R.dir=R.sort==='k'?1:-1}pintaRep()})});
+var tr2;bind('rQ','input',function(){var v=this.value;clearTimeout(tr2);tr2=setTimeout(function(){R.q=v.trim();pintaRep()},200)});
+bind('rClr','click',function(){R.v=R.t=R.q='';R.d1=R.d2='';$('rQ').value='';fillRep();pintaRep()});
+bind('rH','click',function(e){var th=e.target.closest('th[data-k]');if(!th)return;var k=th.getAttribute('data-k');if(R.sort===k)R.dir=-R.dir;else{R.sort=k;R.dir=(k==='k')?1:-1}pintaRep()});
+bind('bRef','click',actualizar);bind('retry','click',iniciar);
+window.__leads={S:S,R:R,get D(){return D},get H(){return H},get DAT(){return DAT},get MODO(){return MODO},get SNAP(){return SNAP},get GES(){return GES},get GERR(){return GERR},get BG(){return BG},reporte:reporte,filasRep:filasRep,pintaRep:pintaRep,filasLista:filasLista,render:render,ficha:ficha,datos:datos,mensaje:mensaje,actualizar:actualizar,sql:{hechos:sqlHechos,clientes:sqlClientes,hist:sqlHist,llenado:SQL_LLENADO,mezcla:SQL_MEZCLA,vend:SQL_VEND,nuevos:SQL_NUEVOS,ret:SQL_RET,coh:SQL_COH}};
+/* ===================== Versión web (app principal en Vercel) =====================
+   Los datos de A2 llegan de /api/leads/copia (los envía el programa del servidor de la tienda).
+   La gestión se guarda en /api/leads/gestion con el nombre de quien inició sesión.
+   Estas funciones reemplazan a las de la versión de Claude con el mismo nombre. */
+GKEY='dgx_web_gestion_v1';
+function getMcp(){return Promise.resolve(null)}
+function getDb(){return Promise.resolve(null)}
+function getUser(){return Promise.resolve(null)}
+function getDl(){return Promise.resolve(null)}
+async function nombres(ids){ids.forEach(function(x){if(x)NOMS[x]=x});return NOMS}
+var COPIA_ID=0, GULT='', GPOLL=null;
+async function api(url,opt){
+  var r=await fetch(url,Object.assign({cache:'no-store'},opt||{}));
+  if(r.status===401){location.href='/login?volver=/leads';throw new Error('Inicia sesión')}
+  var j=await r.json().catch(function(){return {}});
+  if(!r.ok||j.error)throw new Error(j.error||('Error '+r.status));return j}
+async function leerCopia(avance){if(avance)avance(0,1);
+  var j=await api('/api/leads/copia'+(COPIA_ID?'?tengo='+COPIA_ID:''));
+  if(j.vacia)return null;if(j.igual)return 'igual';
+  var o=JSON.parse(j.enc==='gz'?await unB64(j.datos):j.datos);COPIA_ID=j.id;o.at=o.at||j.at;return o}
+async function guardarCopia(){}
+async function sinDatos(cerr){if(cerr)return String(cerr.message||cerr);
+  return 'Todavía no llegan los datos de A2. El programa del servidor de la tienda los envía solo; si pasa más de una hora, avísale al administrador.'}
+async function gTraer(){
+  var j=await api('/api/leads/gestion'+(GULT?'?desde='+encodeURIComponent(GULT):''));
+  Object.keys(j.gestion).forEach(function(k){var g=j.gestion[k];GES[k]=g;if(g.en&&g.en>GULT)GULT=g.en});
+  if(j.yo&&$('yo'))$('yo').textContent=j.yo.nombre;
+  gCache();if($('app').style.display!=='none'&&Object.keys(j.gestion).length)render()}
+async function gNube(){if(GSUB)return;GSUB=true;GDB=true;
+  try{await gTraer()}catch(e){GERR='No se pudo leer la gestión del equipo: '+e.message;pintaEstado()}
+  GPOLL=setInterval(function(){if(!document.hidden)gTraer().catch(function(){})},45000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)gTraer().catch(function(){})})}
+function gEscribir(){}
+function gSet(cli,g){GES[cli]=g;gCache();
+  api('/api/leads/gestion',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({cli:cli,e:g.e||'',n:g.n||''})})
+   .then(function(j){GES[cli]=j.g;if(j.g.en>GULT)GULT=j.g.en;gCache();if(GERR){GERR='';pintaEstado()}})
+   .catch(function(e){GERR='No se guardó la gestión: '+e.message+'. Revisa tu conexión y vuelve a marcarla.';pintaEstado()})}
+function pintaEstado(){if($('app').style.display==='none')return;
+  $('stamp').textContent=N(D.length)+' clientes con compra · datos de A2 del '+fdt(new Date(SNAP.at));
+  var dias=SNAP.at?(Date.now()-new Date(SNAP.at))/864e5:0;
+  var av=dias>=1.5?'Los datos de A2 tienen '+Math.floor(dias)+' días: revisa que el programa del servidor de la tienda esté enviando.':'';
+  $('aviso').textContent=av;$('aviso').style.display=av?'':'none';
+  $('avisoG').textContent=GERR;$('avisoG').style.display=GERR?'':'none';
+  $('bRef').textContent='Actualizar'}
+async function actualizar(){var b=$('bRef');if(b.disabled)return;b.disabled=true;b.textContent='Actualizando…';
+  try{var c=await leerCopia();if(c&&c!=='igual'){aplicarCopia(c);render();refrescarVistas()}await gTraer();GERR=''}
+  catch(e){GERR=e.message}
+  b.disabled=false;pintaEstado()}
+async function descargar(nombre,rs,btn){var orig=btn.getAttribute('data-t')||btn.textContent;btn.setAttribute('data-t',orig);
+  var fin=function(t){btn.textContent=t;setTimeout(function(){btn.textContent=orig},2500)};
+  if(rs.length<2){fin('No hay filas para descargar');return}
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csvTxt(rs)],{type:'text/csv;charset=utf-8'}));a.download=nombre;
+  document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);fin('Descargado')}
+
+iniciar();
+})();
+</script>
+</body>
+</html>

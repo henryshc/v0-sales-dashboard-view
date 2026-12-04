@@ -3,6 +3,7 @@
 import { generateText, Output } from 'ai'
 import { createGroq } from '@ai-sdk/groq'
 import { z } from 'zod'
+import { usuarioActual } from '@/lib/auth'
 
 const groq = createGroq({ apiKey: process.env.GROQ_API_KEY })
 
@@ -62,6 +63,7 @@ export async function generateAIAnalysis(payload: {
   pace: { pace: number; projected: number; daysLeft: number; dailyNeeded: number; dailyAvg: number; dayOfMonth?: number; daysInMonth?: number; expectedPct?: number; isCurrentMonth?: boolean }
   escenario?: string                      // pregunta o escenario libre del gerente
 }): Promise<{ ok: true; data: AIAnalysis } | { ok: false; error: string }> {
+  if (!(await usuarioActual())) return { ok: false, error: 'Inicia sesión para usar la IA' }
   try {
     if (!process.env.GROQ_API_KEY) {
       return { ok: false, error: 'Falta configurar la clave GROQ_API_KEY. Agregala en la configuracion del proyecto.' }

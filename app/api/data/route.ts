@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { exigirUsuario } from '@/lib/auth'
 import { GOOGLE_SCRIPT_URL, leerNube, protegerCamposA2 } from '@/lib/a2-sync'
 import { conservarLeads } from '@/lib/metas'
 import { LIMITE_CELDA, LIMITE_SEGURO, textoParaNube } from '@/lib/compactar'
@@ -10,7 +11,9 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 // GET: leer datos desde la nube
-export async function GET() {
+export async function GET(request: Request) {
+  const u = await exigirUsuario(request)
+  if (u instanceof NextResponse) return u
   try {
     const res = await fetch(GOOGLE_SCRIPT_URL, {
       redirect: 'follow',
@@ -36,6 +39,8 @@ export async function GET() {
 //  3. si aun no cabe, no se envia y se responde el error,
 //  4. despues de guardar se vuelve a leer la nube para confirmar que quedo guardado.
 export async function POST(request: Request) {
+  const u = await exigirUsuario(request)
+  if (u instanceof NextResponse) return u
   // Las vistas de prueba (preview) leen los datos reales pero no los guardan:
   // asi un enlace de prueba viejo abierto en algun equipo no puede pisar la nube.
   if (process.env.VERCEL_ENV === 'preview') {

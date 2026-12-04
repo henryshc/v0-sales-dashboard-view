@@ -1,4 +1,5 @@
 import './globals.css'
+import { SesionGuard } from '@/components/sesion-guard'
 
 // Use local system fallbacks so preview builds do not depend on next/font/google network resolution.
 const fontVariables = {
@@ -20,6 +21,7 @@ export default function RootLayout({
   return (
     <html lang="es">
       <body style={fontVariables} className="font-sans antialiased">
+        <SesionGuard />
         {children}
       </body>
     </html>

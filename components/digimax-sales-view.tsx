@@ -10,7 +10,8 @@ import {
   Smartphone, Users, Zap, Activity, Flame, Clock, Award, Star, Wifi,
   Pause, RotateCcw, UserX, FileText, MoreVertical,
   Bell, Lightbulb, Play, Download, Lock, Unlock, ShieldCheck, Pencil, Plus,
-  Loader2, RefreshCw, Printer
+  Loader2, RefreshCw, Printer,
+  Contact, UserRound,
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -1905,7 +1906,7 @@ const handleDeleteSeller = (id: number) => {
       </div>
 
       {/* NAV MOBILE */}
-      <nav className="fixed bottom-0 left-0 w-full bg-white/95 backdrop-blur-xl border-t border-slate-200/80 px-6 py-2.5 flex justify-between items-center z-50 md:hidden">
+      <nav className="fixed bottom-0 left-0 w-full bg-white/95 backdrop-blur-xl border-t border-slate-200/80 px-3 py-2.5 flex justify-between items-center z-50 md:hidden">
         <NavButton icon={<LayoutDashboard />} label="Panel" active={currentView === 'dashboard'} onClick={() => setCurrentView('dashboard')} />
         <NavButton icon={<Trophy />} label="Ranking" active={currentView === 'compare'} onClick={() => setCurrentView('compare')} />
         <NavButton icon={<BrainCircuit />} label="IA" active={currentView === 'ai'} onClick={() => setCurrentView('ai')} color="text-indigo-600" />
@@ -1917,6 +1918,14 @@ const handleDeleteSeller = (id: number) => {
         <Link href="/reporte" className="flex flex-col items-center gap-0.5 text-slate-400 hover:text-slate-700 transition-all group">
           <Printer className="w-5 h-5 transition-transform group-hover:scale-110" />
           <span className="text-[9px] font-semibold uppercase tracking-wide">Reporte</span>
+        </Link>
+        <a href="/leads" className="flex flex-col items-center gap-0.5 text-emerald-600 hover:text-emerald-700 transition-all group">
+          <Contact className="w-5 h-5 transition-transform group-hover:scale-110" />
+          <span className="text-[9px] font-semibold uppercase tracking-wide">Leads</span>
+        </a>
+        <Link href="/cuenta" className="flex flex-col items-center gap-0.5 text-slate-400 hover:text-slate-700 transition-all group">
+          <UserRound className="w-5 h-5 transition-transform group-hover:scale-110" />
+          <span className="text-[9px] font-semibold uppercase tracking-wide">Cuenta</span>
         </Link>
       </nav>
       {/* NAV DESKTOP */}
@@ -1936,6 +1945,16 @@ const handleDeleteSeller = (id: number) => {
         <Link href="/reporte" className="flex flex-col items-center gap-0.5 text-slate-400 hover:text-slate-700 transition-all group">
           <Printer className="w-5 h-5 group-hover:scale-110 transition-transform" />
           <span className="text-[9px] font-semibold uppercase tracking-wide">Reporte</span>
+        </Link>
+        <div className="w-px h-5 bg-slate-200" />
+        <a href="/leads" className="flex flex-col items-center gap-0.5 text-emerald-600 hover:text-emerald-700 transition-all group">
+          <Contact className="w-5 h-5 group-hover:scale-110 transition-transform" />
+          <span className="text-[9px] font-semibold uppercase tracking-wide">Leads</span>
+        </a>
+        <div className="w-px h-5 bg-slate-200" />
+        <Link href="/cuenta" className="flex flex-col items-center gap-0.5 text-slate-400 hover:text-slate-700 transition-all group">
+          <UserRound className="w-5 h-5 group-hover:scale-110 transition-transform" />
+          <span className="text-[9px] font-semibold uppercase tracking-wide">Cuenta</span>
         </Link>
       </nav>
 
